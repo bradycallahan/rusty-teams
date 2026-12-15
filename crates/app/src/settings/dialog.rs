@@ -56,7 +56,9 @@ pub fn metrics(window_width: f32, window_height: f32) -> DialogMetrics {
 }
 
 pub fn available(section: SettingsSection, agents_available: bool) -> SettingsSection {
-    if section == SettingsSection::Agents && !agents_available {
+    if (section == SettingsSection::Agents && !agents_available)
+        || (cfg!(windows) && matches!(section, SettingsSection::Agents | SettingsSection::Mcp))
+    {
         SettingsSection::General
     } else {
         section
@@ -439,7 +441,14 @@ mod tests {
     }
 
     #[test]
-    fn agents_falls_back_to_general_without_agent_runs() {
+    fn agent_settings_respect_platform_and_runtime() {
+        if cfg!(windows) {
+            for section in [SettingsSection::Agents, SettingsSection::Mcp] {
+                assert_eq!(available(section, true), SettingsSection::General);
+                assert_eq!(available(section, false), SettingsSection::General);
+            }
+            return;
+        }
         assert_eq!(
             available(SettingsSection::Agents, false),
             SettingsSection::General

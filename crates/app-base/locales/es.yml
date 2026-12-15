@@ -72,15 +72,12 @@ settings:
     clear_logs_button: Borrar
     logs_path: Carpeta de registros
     bundles_path: Paquetes de soporte
-    detail: Crea un paquete de soporte local, abre después una incidencia de GitHub en el repositorio de origen y adjunta los archivos. No se sube nada automáticamente.
+    detail: "Revisa el paquete de soporte local antes de compartirlo por un canal privado autorizado."
     create_bundle: Paquete de soporte
     create_bundle_detail: Diagnósticos depurados e informes de llamadas recientes en este equipo
     create_bundle_button: Crear
-    open_issue: Incidencia de GitHub
-    open_issue_detail: Abre danieldaeschle/rusty-teams con un borrador rellenado
-    open_issue_button: Abrir
     copy_summary: Resumen del cliente
-    copy_summary_detail: Copia el mismo bloque en inglés que se usa en la incidencia
+    copy_summary_detail: "Copiar los detalles del cliente en inglés"
     copy_button: Copiar
     open_logs: Carpeta de registros
     open_logs_detail: diagnostics.log y volcados de llamadas

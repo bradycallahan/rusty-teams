@@ -99,15 +99,12 @@ settings:
     clear_logs_button: Leeren
     logs_path: Log-Root
     bundles_path: Support-Pakete
-    detail: "Erstellen Sie ein lokales Support-Paket, öffnen Sie danach ein Upstream-GitHub-Issue und hängen Sie die Dateien an. Es wird nichts automatisch hochgeladen."
+    detail: "Prüfen Sie das lokale Support-Paket, bevor Sie es über einen genehmigten privaten Kanal teilen."
     create_bundle: Support-Paket
     create_bundle_detail: Bereinigte Diagnosen und aktuelle Anrufberichte auf diesem Computer
     create_bundle_button: Erstellen
-    open_issue: GitHub-Issue
-    open_issue_detail: Öffnet danieldaeschle/rusty-teams mit vorausgefülltem Entwurf
-    open_issue_button: Öffnen
     copy_summary: Client-Zusammenfassung
-    copy_summary_detail: Denselben englischen Block wie im Issue kopieren
+    copy_summary_detail: "Clientdetails auf Englisch kopieren"
     copy_button: Kopieren
     open_logs: Log-Ordner
     open_logs_detail: diagnostics.log und Anruf-Dumps
@@ -2124,9 +2121,6 @@ state:
     not_saved: "%{file} nicht gespeichert"
   share:
     no_link: "Kein Link zur Nachricht: %{reason}"
-  support:
-    open_folder: "Ordner öffnen"
-    package_ready: "Support-Paket bereit: %{folder}. Hängen Sie diese Dateien an das GitHub-Issue an."
   calendar:
     caldav_no_calendars: "Auf diesem CalDAV-Konto wurden keine Ereigniskalender gefunden"
     caldav_url_empty: "Die CalDAV-URL ist leer"

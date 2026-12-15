@@ -2051,6 +2051,7 @@ mod tests {
         let (handle, control) = call_channel();
         cx.update(|cx| {
             app.update(cx, |state, cx| {
+                state.call_report_enabled = true;
                 state.call_report_dir = directory.path().to_path_buf();
                 state.begin_call(handle, CallModel::test(), None, cx)
             })

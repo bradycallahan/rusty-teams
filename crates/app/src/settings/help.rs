@@ -421,7 +421,6 @@ impl HelpView {
         let logs_path = info.logs_root.clone();
         let bundles_path = info.support_bundles_root.clone();
         let create_app = self.app.clone();
-        let issue_app = self.app.clone();
         v_flex()
             .w_full()
             .gap(px(4.))
@@ -528,21 +527,6 @@ impl HelpView {
                     this.reload_bundles();
                     cx.notify();
                 })),
-            ))
-            .child(control_row(
-                tr("settings.help.open_issue"),
-                tr("settings.help.open_issue_detail"),
-                text_button("settings-help-issue", tr("settings.help.open_issue_button")).on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        issue_app.update(cx, |state, cx| {
-                            if let Err(error) = state.open_github_issue_with_bundle(cx) {
-                                app_base::diagnostics::record(format!("support issue: {error}"));
-                            }
-                        });
-                        this.reload_bundles();
-                        cx.notify();
-                    }),
-                ),
             ))
             .child(control_row(
                 tr("settings.help.copy_summary"),

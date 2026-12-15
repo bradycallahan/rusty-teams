@@ -81,15 +81,12 @@ settings:
     clear_logs_button: Limpar
     logs_path: Pasta raiz de logs
     bundles_path: Pacotes de suporte
-    detail: "Crie um pacote de suporte local, depois abra uma issue no GitHub do projeto original e anexe os arquivos. Nada é enviado automaticamente."
+    detail: "Revise o pacote de suporte local antes de compartilhá-lo por um canal privado aprovado."
     create_bundle: Pacote de suporte
     create_bundle_detail: Diagnósticos higienizados e relatórios de chamada recentes neste computador
     create_bundle_button: Criar
-    open_issue: Issue no GitHub
-    open_issue_detail: Abre danieldaeschle/rusty-teams com um rascunho preenchido
-    open_issue_button: Abrir
     copy_summary: Resumo do cliente
-    copy_summary_detail: Copia o mesmo bloco em inglês usado na issue
+    copy_summary_detail: "Copiar os detalhes do cliente em inglês"
     copy_button: Copiar
     open_logs: Pasta de logs
     open_logs_detail: diagnostics.log e dumps de chamada

@@ -81,15 +81,12 @@ settings:
     clear_logs_button: Cancella
     logs_path: Cartella radice dei log
     bundles_path: Pacchetti di supporto
-    detail: "Crea un pacchetto di supporto locale, quindi apri una segnalazione GitHub upstream e allega i file. Nulla viene caricato automaticamente."
+    detail: "Controlla il pacchetto di supporto locale prima di condividerlo tramite un canale privato autorizzato."
     create_bundle: Pacchetto di supporto
     create_bundle_detail: Diagnostica ripulita e report recenti delle chiamate su questo computer
     create_bundle_button: Crea
-    open_issue: Segnalazione GitHub
-    open_issue_detail: Apre danieldaeschle/rusty-teams con una bozza precompilata
-    open_issue_button: Apri
     copy_summary: Riepilogo del client
-    copy_summary_detail: Copia lo stesso blocco in inglese usato nella segnalazione
+    copy_summary_detail: "Copia i dettagli del client in inglese"
     copy_button: Copia
     open_logs: Cartella dei log
     open_logs_detail: diagnostics.log e dump delle chiamate

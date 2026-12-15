@@ -19,6 +19,9 @@ pub const TEAMS_GROUP: [SettingsSection; 8] = [
     SettingsSection::CalendarAccounts,
     SettingsSection::Devices,
 ];
+#[cfg(windows)]
+pub const RUSTY_GROUP: [SettingsSection; 0] = [];
+#[cfg(not(windows))]
 pub const RUSTY_GROUP: [SettingsSection; 2] = [SettingsSection::Agents, SettingsSection::Mcp];
 const ITEM_MIN_HEIGHT: f32 = 32.;
 const ITEM_PADDING_Y: f32 = 6.;
@@ -122,8 +125,6 @@ fn search_terms(section: SettingsSection) -> Vec<String> {
         ],
         SettingsSection::Help => vec![
             tr("settings.help.create_bundle"),
-            tr("settings.help.open_issue"),
-            "GitHub".to_owned(),
             "diagnostics".to_owned(),
             "support".to_owned(),
         ],

@@ -71,11 +71,12 @@ fn verify_with(key: &[u8], bytes: &[u8], signature: &str) -> Result<(), String> 
         .map_err(|_| "update signature does not match".to_owned())
 }
 
-/// Checks a staged update when keys are configured. Keyless development builds trust
+/// Checks a staged update when keys are configured. Non-Windows keyless development builds trust
 /// local staging: anyone who can write the update folder can also replace the executable.
 pub fn verify_file(file: &Path) -> Result<(), String> {
     match PUBLIC_KEYS.get() {
         Some(keys) => verify_file_with_keys(file, keys),
+        None if cfg!(windows) => Err("Local updates are disabled on Windows".to_owned()),
         None => Ok(()),
     }
 }
@@ -103,14 +104,14 @@ mod tests {
     }
 
     #[test]
-    fn a_build_without_keys_refuses_downloads_but_accepts_local_staging() {
+    fn keyless_staging_respects_platform_policy() {
         assert!(!required());
         assert!(verify(b"MZ release", "").is_err());
         let directory = tempfile::tempdir().unwrap();
         let file = directory.path().join("teams");
         std::fs::write(&file, b"MZ release").unwrap();
         std::fs::write(signature_path(&file), "").unwrap();
-        assert!(verify_file(&file).is_ok());
+        assert_eq!(verify_file(&file).is_ok(), !cfg!(windows));
         assert!(verify_file_with_keys(&file, &[[1; 32]]).is_err());
         std::fs::remove_file(signature_path(&file)).unwrap();
         assert!(verify_file_with_keys(&file, &[[1; 32]]).is_err());

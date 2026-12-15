@@ -30,7 +30,7 @@ impl Capabilities {
                 personal_calendar_graph: false,
                 personal_onedrive_graph: false,
                 personal_calling: false,
-                mcp_agents: true,
+                mcp_agents: !cfg!(windows),
             },
             // Personal product path: work-only chrome stays off. Chat list/read/send are
             // capture-proven; calendar, calling and MCP stay gated.
@@ -85,7 +85,7 @@ mod tests {
     fn work_keeps_existing_surfaces() {
         let caps = Capabilities::work();
         assert!(caps.teams_and_channels);
-        assert!(caps.mcp_agents);
+        assert_eq!(caps.mcp_agents, !cfg!(windows));
         assert!(caps.calendar());
         assert!(caps.calls());
     }

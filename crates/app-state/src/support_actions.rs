@@ -1,8 +1,7 @@
 use gpui_kit::Context;
 
 use crate::app_state::AppState;
-use crate::notice::NoticeAction;
-use crate::support::{self, ClientInfo, SupportBundlePaths};
+use crate::support::{self, ClientInfo};
 use crate::support_bundle::{self, SupportBundle};
 use calling::DeviceChoice;
 
@@ -27,16 +26,6 @@ impl AppState {
             .map_err(|error| error.to_string())
     }
 
-    pub fn github_issue_url_for_bundle(&self, bundle: &SupportBundle) -> String {
-        support::issue_url(
-            &self.client_info(),
-            &SupportBundlePaths {
-                directory: bundle.directory.clone(),
-                folder_name: bundle.folder_name.clone(),
-            },
-        )
-    }
-
     pub fn reveal_support_bundle(bundle: &SupportBundle) {
         crate::downloads::reveal_in_file_manager(&bundle.directory);
     }
@@ -46,28 +35,6 @@ impl AppState {
         {
             crate::downloads::reveal_in_file_manager(&directory);
         }
-    }
-
-    pub fn open_github_issue_with_bundle(&mut self, cx: &mut Context<Self>) -> Result<(), String> {
-        let bundle = self.create_support_bundle()?;
-        let url = self.github_issue_url_for_bundle(&bundle);
-        let folder = bundle.directory.clone();
-        crate::external_browser::open_url(cx, &self.store, &url);
-        let action = NoticeAction::new(
-            &app_base::ui_locale::tr("state.support.open_folder"),
-            move |_, _| {
-                crate::downloads::reveal_in_file_manager(&folder);
-            },
-        );
-        self.raise_notice(
-            app_base::ui_locale::tr_with(
-                "state.support.package_ready",
-                &[("folder", &bundle.folder_name)],
-            ),
-            Some(action),
-            cx,
-        );
-        Ok(())
     }
 
     pub fn diagnostics_enabled(&self) -> bool {

@@ -179,9 +179,10 @@ pub fn roll_back(files: &dyn FileSystem, completed: &[FileOperation]) {
 
 const DISABLE_VARIABLE: &str = "RUSTY_TEAMS_DISABLE_UPDATES";
 
-/// Set by IT to keep the installed version: no release checks, no downloads, no swaps.
+/// Windows packages are serviced externally. Other platforms retain the IT opt-out.
 pub fn updates_disabled() -> bool {
-    std::env::var_os(DISABLE_VARIABLE).is_some_and(|value| !value.is_empty() && value != "0")
+    cfg!(windows)
+        || std::env::var_os(DISABLE_VARIABLE).is_some_and(|value| !value.is_empty() && value != "0")
 }
 
 pub fn check(paths: &UpdatePaths) -> bool {
@@ -203,6 +204,9 @@ pub fn current_paths() -> Option<UpdatePaths> {
 }
 
 pub fn install_and_relaunch(paths: &UpdatePaths) -> Result<(), String> {
+    if updates_disabled() {
+        return Err("Self-updates are disabled for this installation".to_owned());
+    }
     crate::release_signature::verify_file(&paths.update_exe)?;
     let files = RealFileSystem;
     let completed = apply_plan(&files, &swap_plan(paths))?;
@@ -280,7 +284,7 @@ mod platform {
 /// build folder or a package location is left alone. macOS ships a `.app` and does not
 /// swap its Mach-O in place.
 pub fn self_update_allowed() -> bool {
-    if !crate::release_signature::required() {
+    if updates_disabled() || !crate::release_signature::required() {
         return false;
     }
     #[cfg(target_os = "linux")]
@@ -308,6 +312,9 @@ pub fn prescan(update_exe: &Path) {
 }
 
 pub fn clean_up_old_binary() {
+    if updates_disabled() {
+        return;
+    }
     let Some(paths) = current_paths() else {
         return;
     };
@@ -397,6 +404,20 @@ mod tests {
         fs::write(&paths.update_exe, "new").unwrap();
         fs::write(&paths.version_file, "b-2").unwrap();
         paths
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn managed_install_leaves_staged_files_untouched() {
+        let directory = tempfile::tempdir().unwrap();
+        let paths = install(directory.path());
+        assert!(updates_disabled());
+        assert!(!self_update_allowed());
+        assert!(!check(&paths));
+        assert!(install_and_relaunch(&paths).is_err());
+        assert_eq!(fs::read(&paths.exe).unwrap(), b"old");
+        assert_eq!(fs::read(&paths.update_exe).unwrap(), b"new");
+        assert!(!paths.old_exe.exists());
     }
 
     #[cfg(unix)]

@@ -1,5 +1,5 @@
 //! Release check for every install kind. A Linux copy under `~/.local` asks, then
-//! downloads and swaps. Windows downloads quietly from the shell poll. Every other
+//! downloads and swaps. Windows uses external package management. Every other
 //! release build opens the release page and leaves the binary in place. Flatpak and
 //! a build without a release tag stay quiet. Settings > General uses `updates.enabled`.
 
@@ -96,8 +96,7 @@ pub fn checks_releases() -> bool {
     app_base::version::release_tag().is_some()
 }
 
-/// Linux under `~/.local` replaces itself after the user agrees. Windows does that
-/// quietly from the shell poll, so this module does not download there.
+/// Linux under `~/.local` replaces itself after the user agrees. Windows never downloads updates.
 fn installed_release() -> Option<&'static str> {
     #[cfg(target_os = "linux")]
     {

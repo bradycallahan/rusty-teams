@@ -72,15 +72,12 @@ settings:
     clear_logs_button: Wissen
     logs_path: Hoofdmap van logboeken
     bundles_path: Ondersteuningspakketten
-    detail: Maak een lokaal ondersteuningspakket, open daarna een GitHub-issue bij de bronrepository en voeg de bestanden toe. Er wordt niets automatisch geüpload.
+    detail: "Controleer het lokale ondersteuningspakket voordat u het via een goedgekeurd privékanaal deelt."
     create_bundle: Ondersteuningspakket
     create_bundle_detail: Opgeschoonde diagnostiek en recente gespreksrapporten op deze computer
     create_bundle_button: Maken
-    open_issue: GitHub-issue
-    open_issue_detail: Opent danieldaeschle/rusty-teams met een vooraf ingevuld concept
-    open_issue_button: Openen
     copy_summary: Clientoverzicht
-    copy_summary_detail: Kopieer hetzelfde Engelse blok dat in de issue wordt gebruikt
+    copy_summary_detail: "Kopieer de clientgegevens in het Engels"
     copy_button: Kopiëren
     open_logs: Logboekmap
     open_logs_detail: diagnostics.log en gespreksdumps

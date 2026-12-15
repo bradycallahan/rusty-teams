@@ -99,15 +99,12 @@ settings:
     clear_logs_button: Effacer
     logs_path: Racine des journaux
     bundles_path: "Paquets d'assistance"
-    detail: "Créez un paquet d'assistance local, puis ouvrez un ticket GitHub sur le dépôt d'origine et joignez les fichiers. Rien n'est envoyé automatiquement."
+    detail: "Vérifiez le paquet d’assistance local avant de le partager via un canal privé approuvé."
     create_bundle: "Paquet d'assistance"
     create_bundle_detail: "Diagnostics anonymisés et rapports d'appels récents sur cet ordinateur"
     create_bundle_button: Créer
-    open_issue: Ticket GitHub
-    open_issue_detail: Ouvre danieldaeschle/rusty-teams avec un brouillon prérempli
-    open_issue_button: Ouvrir
     copy_summary: Résumé du client
-    copy_summary_detail: Copie le même bloc anglais utilisé dans le ticket
+    copy_summary_detail: "Copier les informations du client en anglais"
     copy_button: Copier
     open_logs: Dossier des journaux
     open_logs_detail: "diagnostics.log et vidages d'appel"
@@ -2122,9 +2119,6 @@ state:
     not_saved: "%{file} non enregistré"
   share:
     no_link: "Aucun lien vers le message : %{reason}"
-  support:
-    open_folder: "Ouvrir le dossier"
-    package_ready: "Paquet d'assistance prêt : %{folder}. Joignez ces fichiers au ticket GitHub."
   calendar:
     caldav_no_calendars: "Aucun calendrier d'événements trouvé sur ce compte CalDAV"
     caldav_url_empty: "L'URL CalDAV est vide"

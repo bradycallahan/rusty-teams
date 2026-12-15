@@ -173,43 +173,6 @@ fn jump_to_quoted(message_id: String, cx: &mut App) {
     });
 }
 
-#[cfg(windows)]
-fn watch_releases(running_tag: &'static str, cx: &mut App) {
-    use app_base::release_feed;
-    if !app_base::release_signature::required() {
-        return;
-    }
-    cx.spawn(async move |cx| {
-        cx.background_executor()
-            .timer(release_feed::FIRST_CHECK_DELAY)
-            .await;
-        loop {
-            let allowed = cx.update(|cx| crate::linux_update::enabled(cx));
-            if !allowed {
-                cx.background_executor()
-                    .timer(release_feed::CHECK_INTERVAL)
-                    .await;
-                continue;
-            }
-            let Some(paths) = updater::current_paths() else {
-                return;
-            };
-            let fetch = cx.update(|cx| release_feed::fetch_update(running_tag, paths, cx));
-            match fetch.await {
-                Ok(Some(tag)) => {
-                    log::info!("release {tag} downloaded, installs once the app is idle")
-                }
-                Ok(None) => {}
-                Err(error) => log::warn!("release check failed: {error}"),
-            }
-            cx.background_executor()
-                .timer(release_feed::CHECK_INTERVAL)
-                .await;
-        }
-    })
-    .detach();
-}
-
 const DEMO_UPDATE_VARIABLE: &str = "TEAMS_DEMO_UPDATE";
 
 /// Entities created with the first main window that a reopened one takes over.
@@ -726,7 +689,7 @@ impl AppShell {
                 });
             });
         }
-        #[cfg(any(windows, target_os = "linux"))]
+        #[cfg(target_os = "linux")]
         cx.spawn_in(window, async move |this, cx| {
             loop {
                 cx.background_executor().timer(updater::POLL_INTERVAL).await;
@@ -739,18 +702,10 @@ impl AppShell {
             }
         })
         .detach();
-        // Linux asks before downloading (`linux_update`); Windows downloads quietly.
-        #[cfg(windows)]
-        if let Some(running_tag) = app_base::version::release_tag()
-            && !updater::updates_disabled()
-            && !new_org
-        {
-            watch_releases(running_tag, cx);
-        }
         shell
     }
 
-    #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     fn poll_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.state.read(cx).shown {
             return;

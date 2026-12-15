@@ -8,10 +8,7 @@ pub const CALL_REPORTS_DIR: &str = "call-reports";
 pub const CALL_DUMPS_DIR: &str = "call-dumps";
 pub const CRASH_LOG_FILE: &str = "crash.log";
 
-/// Upstream tracker — fork mirror has Issues disabled.
-pub const GITHUB_ISSUES_NEW: &str = "https://github.com/danieldaeschle/rusty-teams/issues/new";
-
-/// Runtime facts for Help, `client.md`, clipboard, and issue drafts. English keys only.
+/// Runtime facts for Help, `client.md` and the clipboard. English keys only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClientInfo {
     pub version: String,
@@ -291,54 +288,6 @@ pub fn format_bytes(size: u64) -> String {
     }
 }
 
-pub fn issue_title() -> &'static str {
-    "Bug report"
-}
-
-pub fn issue_body(client: &ClientInfo, bundle: &SupportBundlePaths) -> String {
-    format!(
-        "## What happened\n\n\
-         <!-- Describe the bug -->\n\n\
-         ## Expected\n\n\
-         <!-- What should happen -->\n\n\
-         {}\n\
-         Support package folder: `{}`\n\
-         Support package path: `{}`\n\n\
-         Attach the files from that folder (do not paste secrets).\n",
-        client.markdown(),
-        bundle.folder_name,
-        home_relative(&bundle.directory),
-    )
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SupportBundlePaths {
-    pub directory: PathBuf,
-    pub folder_name: String,
-}
-
-pub fn issue_url(client: &ClientInfo, bundle: &SupportBundlePaths) -> String {
-    format!(
-        "{GITHUB_ISSUES_NEW}?title={}&body={}",
-        encode_query(issue_title()),
-        encode_query(&issue_body(client, bundle))
-    )
-}
-
-pub fn encode_query(value: &str) -> String {
-    let mut out = String::with_capacity(value.len() * 3);
-    for byte in value.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(byte as char);
-            }
-            b' ' => out.push_str("%20"),
-            _ => out.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    out
-}
-
 /// Append a client snapshot when debug logging is on (after store/locale when possible).
 pub fn record_startup_client_line(
     package_version: &str,
@@ -389,8 +338,8 @@ pub fn install_panic_diagnostics_hook() {
 }
 
 pub fn readme_text() -> &'static str {
-    "Attach the files in this folder to a GitHub issue on danieldaeschle/rusty-teams.\n\
-     The app store, cookies, and tokens are not included.\n"
+    "This local support package may contain sensitive information.\\n\\
+     Review it before sharing through an approved private support channel.\\n"
 }
 
 #[cfg(test)]
@@ -446,26 +395,9 @@ mod tests {
     }
 
     #[test]
-    fn issue_url_encodes_spaces_and_newlines() {
-        let info = sample_client();
-        let bundle = SupportBundlePaths {
-            directory: PathBuf::from(
-                "/tmp/ms-teams-linux/support-bundles/support-20260101T000000Z",
-            ),
-            folder_name: "support-20260101T000000Z".into(),
-        };
-        let url = issue_url(&info, &bundle);
-        assert!(url.starts_with(GITHUB_ISSUES_NEW));
-        assert!(url.contains("title=Bug%20report"));
-        assert!(url.contains("body="));
-        assert!(url.contains("support-20260101T000000Z"));
-        assert!(!url.contains(' '));
-    }
-
-    #[test]
-    fn encode_query_percent_encodes_specials() {
-        assert_eq!(encode_query("a b"), "a%20b");
-        assert_eq!(encode_query("a&b"), "a%26b");
+    fn support_instructions_keep_diagnostics_private() {
+        assert!(readme_text().contains("private support"));
+        assert!(!readme_text().contains("GitHub"));
     }
 
     #[test]

@@ -303,6 +303,9 @@ async fn get(
     url: &str,
     progress: Option<&AtomicU64>,
 ) -> Result<Vec<u8>, String> {
+    if crate::updater::updates_disabled() {
+        return Err("Release checks and downloads are disabled".to_owned());
+    }
     let mut response = client
         .get(url, ().into(), true)
         .await
@@ -596,7 +599,7 @@ mod tests {
             assert_eq!(mode & 0o111, 0o111);
         }
         assert!(!release_signature::required());
-        assert!(already_staged(&paths, "v0.2.0"));
+        assert_eq!(already_staged(&paths, "v0.2.0"), !cfg!(windows));
         assert!(!already_staged_with_verifier(&paths, "v0.2.0", |file| {
             release_signature::verify_file_with_keys(file, &[[1; 32]])
         }));

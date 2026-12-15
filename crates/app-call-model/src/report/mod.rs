@@ -87,7 +87,17 @@ pub struct CallRecorder {
 }
 
 pub fn load_enabled(store: &store::Store) -> bool {
-    store.meta(SETTING_META_KEY).ok().flatten().as_deref() != Some("0")
+    store.meta(SETTING_META_KEY).ok().flatten().as_deref() == Some("1")
+}
+
+#[test]
+fn reports_require_an_explicit_opt_in() {
+    let store = store::Store::open_in_memory().unwrap();
+    assert!(!load_enabled(&store));
+    for (value, expected) in [("1", true), ("0", false), ("invalid", false)] {
+        store.set_meta(SETTING_META_KEY, value).unwrap();
+        assert_eq!(load_enabled(&store), expected);
+    }
 }
 
 pub fn shared(recorder: CallRecorder) -> SharedRecorder {

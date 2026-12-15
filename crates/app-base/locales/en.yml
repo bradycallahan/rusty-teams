@@ -99,15 +99,12 @@ settings:
     clear_logs_button: Clear
     logs_path: Logs root
     bundles_path: Support packages
-    detail: "Create a local support package, then open an upstream GitHub issue and attach the files. Nothing is uploaded automatically."
+    detail: "Review local support packages before sharing them through an approved private channel."
     create_bundle: Support package
     create_bundle_detail: Scrubbed diagnostics and recent call reports on this computer
     create_bundle_button: Create
-    open_issue: GitHub issue
-    open_issue_detail: Opens danieldaeschle/rusty-teams with a pre-filled draft
-    open_issue_button: Open
     copy_summary: Client summary
-    copy_summary_detail: Copy the same English block used in the issue
+    copy_summary_detail: "Copy the client details in English"
     copy_button: Copy
     open_logs: Logs folder
     open_logs_detail: diagnostics.log and call dumps
@@ -2124,9 +2121,6 @@ state:
     not_saved: "%{file} not saved"
   share:
     no_link: "No link to the message: %{reason}"
-  support:
-    open_folder: "Open folder"
-    package_ready: "Support package ready: %{folder}. Attach those files to the GitHub issue."
   calendar:
     caldav_no_calendars: "No event calendars found on this CalDAV account"
     caldav_url_empty: "CalDAV URL is empty"

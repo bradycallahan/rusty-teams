@@ -527,7 +527,7 @@ impl AppState {
             demo_chat_desktop: HashMap::new(),
             call_share_motion: false,
             call_share_standout: false,
-            call_report_enabled: true,
+            call_report_enabled: false,
             call_report_dir: crate::call::actions::default_report_directory(),
             call_reports: Vec::new(),
             call_view: crate::call::ViewSettings::default(),

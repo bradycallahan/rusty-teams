@@ -219,7 +219,7 @@ fn main() {
             log::error!("release public key unusable, updates stay off: {error}");
         }
     } else {
-        log::info!("no release verification key: updates open the release page only");
+        log::info!("no release verification key: update downloads disabled");
     }
     if let Some(tag) = option_env!("TEAMS_RELEASE_TAG") {
         app_base::version::set_release_tag(tag);
