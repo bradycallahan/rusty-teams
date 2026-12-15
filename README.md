@@ -4,7 +4,7 @@
 
 # Rusty Teams
 
-**A native Microsoft Teams client, written in Rust. Runs on Windows, Linux and macOS. Just sign in.**
+**A native Microsoft Teams client, written in Rust. Runs on Windows, Linux and macOS. This fork is for lab testing.**
 
 [![Rust](https://img.shields.io/badge/Rust-2024-dea584?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![GPUI](https://img.shields.io/badge/UI-GPUI-c4642d)](https://www.gpui.rs/)
@@ -23,13 +23,13 @@ https://github.com/user-attachments/assets/64a73c8e-b39c-4b4b-9c9c-74acef432cda
 
 ## Install
 
-Download the build for your platform from [Releases](https://github.com/danieldaeschle/rusty-teams/releases) and sign in with your work account.
+This development branch has no approved Windows installer. Use synthetic data in an isolated lab. The original project's binaries do not include these changes.
 
-- Works in company tenants: just sign in with your work account. Nothing to register, it uses the Teams web app your account may already use.
-- Starts from a local cache, then syncs live over the Teams realtime socket.
-- Never sees your password. The Microsoft session stays in the sign-in browser profile; Google Calendar refresh tokens go to the OS keyring.
+On Windows this branch disables self-updates and skips the desktop MCP and agent startup paths. Local support export is still available. Review its contents privately. Call reports require opt-in. Existing explicit preferences and existing files are preserved.
 
-Nightly builds of `main` are pre-releases tagged `v<next version>-nightly.<date>`. A nightly updates to newer nightlies and then to the next release.
+The client still uses a web session and stores chat content in a local SQLite database. Do not use a production identity during evaluation.
+
+For a disposable lab build, use `cargo build --locked -p app --features memory-cache` with the platform prerequisites installed. This keeps the desktop home and guest SQLite stores in memory, including SQLite temporary tables. Settings, drafts and unsent messages in those stores disappear on exit. Use an isolated test profile. Browser profiles, image files, crash logs, downloads, OS paging and existing on-disk data are outside this control. The normal build still uses disk. Do not connect external calendars in a disposable profile.
 
 ## Features
 
@@ -62,20 +62,20 @@ Nightly builds of `main` are pre-releases tagged `v<next version>-nightly.<date>
 
 - Outlook calendar, optionally merged with Google Calendar accounts
 
-**Agents (MCP)**
+**Agents (MCP) on Linux and macOS**
 
 - Local MCP server, off by default (Settings > MCP)
-- Agents read the chats you allow and propose replies or reactions. You send them, agents never do.
+- Agents read the chats you allow and propose replies or reactions. Check write permissions and review settings before enabling access.
 - One-click setup for Claude Code, Codex CLI, Copilot CLI, VS Code and Cursor
 - Hand a message to a coding-agent CLI from the message toolbar
 
 **App**
 
-- Automatic updates on Windows, opt-in on Linux
+- Externally managed updates on Windows, opt-in updates on Linux
 - Guest orgs: switch between your home and guest tenants, with unread counts
 - Single instance, tray icon
 
-After each call, a pseudonymized call report is saved to the app data folder `call-reports` (newest 30). Settings > Devices turns it off.
+Settings > Devices lets you opt into pseudonymized call reports. The app retains the newest 30 in `call-reports`.
 
 ## Platforms
 
@@ -84,7 +84,7 @@ After each call, a pseudonymized call report is saved to the app data folder `ca
 | Download | `.exe` (x64, ARM64) | `.tar.gz`, AppImage, deb, rpm, Arch package, Flatpak | `.app` (Apple Silicon, macOS 14+) |
 | Sign-in | Embedded WebView2 | Your browser, headless | Your browser, headless |
 | Tray | Yes | StatusNotifierItem | Menu bar |
-| Updates | Download in the background, restart when idle | Asks, when installed under `~/.local`. Flatpak does not check | Opens the release page |
+| Updates | External package management only | Asks, when installed under `~/.local`. Flatpak does not check | Opens the release page |
 
 <details>
 <summary><b>Sign-in on Linux and macOS</b></summary>

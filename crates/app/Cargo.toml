@@ -5,6 +5,10 @@ version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# Lab builds can make home and guest SQLite caches session-only.
+memory-cache = []
+
 [[bin]]
 name = "teams"
 path = "src/main.rs"

@@ -377,6 +377,10 @@ pub(crate) fn data_path(account: &Account, name: &str) -> PathBuf {
 }
 
 pub(crate) fn open_store(path: &Path) -> Store {
+    // All home and guest opens go through this function. Never fall back to disk.
+    if cfg!(feature = "memory-cache") {
+        return Store::open_in_memory().expect("session-only cache");
+    }
     for _ in 1..STORE_OPEN_ATTEMPTS {
         match Store::open(path) {
             Ok(store) => return store,
@@ -432,6 +436,24 @@ mod tests {
         assert!(state.browser.is_none());
     }
 
+    #[cfg(feature = "memory-cache")]
+    #[test]
+    fn session_only_stores_are_independent_and_leave_existing_files_alone() {
+        use super::open_store;
+        let folder = tempfile::tempdir().unwrap();
+        let home = folder.path().join("cache.sqlite3");
+        let guest = folder.path().join("cache-guest.sqlite3");
+        std::fs::write(&home, b"existing").unwrap();
+        let store = open_store(&home);
+        store.set_meta("marker", "local").unwrap();
+        assert_eq!(open_store(&guest).meta("marker").unwrap(), None);
+        drop(store);
+        assert_eq!(open_store(&home).meta("marker").unwrap(), None);
+        assert_eq!(std::fs::read(home).unwrap(), b"existing");
+        assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1);
+    }
+
+    #[cfg(not(feature = "memory-cache"))]
     #[test]
     fn a_session_opens_the_cache_the_database_flag_names() {
         let folder = tempfile::tempdir().unwrap();

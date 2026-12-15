@@ -117,7 +117,10 @@ impl Store {
     }
 
     pub fn open_in_memory() -> Result<Self> {
-        Self::from_connection(Connection::open_in_memory()?)
+        let connection = Connection::open_in_memory()?;
+        // Avoid SQLite spilling temporary tables or sort runs to disk.
+        connection.pragma_update(None, "temp_store", "MEMORY")?;
+        Self::from_connection(connection)
     }
 
     fn from_connection(mut connection: Connection) -> Result<Self> {
@@ -260,6 +263,24 @@ pub(crate) fn json_ids(ids: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::Store;
+
+    #[test]
+    fn memory_store_keeps_temporary_tables_in_memory() {
+        let store = Store::open_in_memory().unwrap();
+        let conn = store.lock().unwrap();
+        let mode: i64 = conn
+            .pragma_query_value(None, "temp_store", |row| row.get(0))
+            .unwrap();
+        assert_eq!(mode, 2);
+        let file: String = conn
+            .query_row(
+                "SELECT file FROM pragma_database_list WHERE name='main'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(file.is_empty());
+    }
 
     #[cfg(unix)]
     #[test]
