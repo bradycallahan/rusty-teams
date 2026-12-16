@@ -38,6 +38,7 @@ pub fn install(path: PathBuf) {
     if log::set_logger(&DiagnosticsLog).is_ok() {
         log::set_max_level(log::LevelFilter::Debug);
     }
+    #[cfg(not(windows))]
     crate::support::install_panic_diagnostics_hook();
 }
 
@@ -50,6 +51,10 @@ pub fn set_enabled(on: bool) {
 }
 
 pub fn enable_from_override() -> bool {
+    // Windows requires an explicit in-app choice for this session.
+    if cfg!(windows) {
+        return false;
+    }
     let on = std::env::args().any(|arg| arg == DEBUG_LOG_FLAG)
         || std::env::var(ENV_DEBUG_LOG)
             .map(|value| matches!(value.as_str(), "1" | "true" | "TRUE" | "yes" | "YES"))
@@ -84,6 +89,11 @@ pub fn record_if_slow(label: &str, elapsed: std::time::Duration) {
 }
 
 pub fn record(message: impl AsRef<str>) {
+    // Direct event records and WebRTC logs share this last check before
+    // either stderr or the diagnostics file sees the text.
+    if cfg!(windows) && !is_enabled() {
+        return;
+    }
     let message = message.as_ref();
     eprintln!("{message}");
     let Some(path) = PATH.get() else {
@@ -220,7 +230,7 @@ impl log::Log for DiagnosticsLog {
     fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
         let target = metadata.target();
         if target == "libwebrtc" {
-            return true;
+            return !cfg!(windows) || is_enabled();
         }
         if !is_enabled() {
             return false;
@@ -438,6 +448,23 @@ mod tests {
     fn enabled_gate_defaults_and_toggles() {
         set_enabled(false);
         assert!(!is_enabled());
+        #[cfg(windows)]
+        {
+            use log::Log;
+            struct PrivateEvent;
+            impl AsRef<str> for PrivateEvent {
+                fn as_ref(&self) -> &str {
+                    panic!("disabled diagnostics consumed an event")
+                }
+            }
+            record(PrivateEvent);
+            let media = log::Metadata::builder()
+                .target("libwebrtc")
+                .level(log::Level::Warn)
+                .build();
+            assert!(!DiagnosticsLog.enabled(&media));
+            assert!(!enable_from_override());
+        }
         set_enabled(true);
         assert!(is_enabled());
         set_enabled(false);

@@ -250,6 +250,8 @@ fn main() {
     if let Some(tag) = option_env!("TEAMS_RELEASE_TAG") {
         app_base::version::set_release_tag(tag);
     }
+    // The full panic payload and backtrace can contain work data.
+    #[cfg(not(windows))]
     crash_log::install(
         app_base::support::crash_log_path().unwrap_or_else(|| data_path(crash_log::CRASH_LOG_FILE)),
     );

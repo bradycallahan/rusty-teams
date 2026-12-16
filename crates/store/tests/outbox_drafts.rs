@@ -228,6 +228,32 @@ mod protected {
     }
 
     #[test]
+    fn protected_images_cannot_move_between_conversations() {
+        let root = tempfile::tempdir().unwrap();
+        let store = Store::open_with_protected_drafts(&root.path().join("cache.sqlite3")).unwrap();
+        identify(&store);
+        store.save_draft(&draft("left", "left")).unwrap();
+        store.save_draft(&draft("right", "right")).unwrap();
+        let file = std::fs::read_dir(root.path().join(DRAFT_FOLDER))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let db = rusqlite::Connection::open(file).unwrap();
+        // Duplicate one sealed image field. Only its original owner may read it.
+        db.execute("UPDATE sealed SET images=(SELECT images FROM sealed LIMIT 1)", [])
+            .unwrap();
+        let a = store.draft("left");
+        let b = store.draft("right");
+        assert!(matches!(
+            (a, b),
+            (Ok(Some(_)), Err(_)) | (Err(_), Ok(Some(_)))
+        ));
+        assert_eq!(store.draft_previews().unwrap().len(), 2);
+    }
+
+    #[test]
     fn damaged_draft_is_never_read_as_plaintext_and_other_previews_survive() {
         let root = tempfile::tempdir().unwrap();
         let home = Store::open_with_protected_drafts(&root.path().join("cache.sqlite3")).unwrap();
