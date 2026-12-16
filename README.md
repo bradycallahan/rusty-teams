@@ -25,11 +25,13 @@ https://github.com/user-attachments/assets/64a73c8e-b39c-4b4b-9c9c-74acef432cda
 
 This development branch has no approved Windows installer. Use synthetic data in an isolated lab. The original project's binaries do not include these changes.
 
-On Windows this branch disables self-updates and skips the desktop MCP and agent startup paths. Local support export is still available. Review its contents privately. Call reports require opt-in. Existing explicit preferences and existing files are preserved.
+The Windows desktop app uses a separate `RustyTeamsLab` profile. It skips legacy migration, self-updates, desktop MCP and agent startup, app-native dumps and third-party calendar connections. Local support export remains available. Review it privately. Call reports require opt-in.
 
-The client still uses a web session and stores chat content in a local SQLite database. Do not use a production identity during evaluation.
+**On Windows, the home and guest chat databases are always in memory.** Local settings, drafts and queued messages in those databases disappear on exit. The app still uses a web session. Browser profiles, image files, crash logs, downloads, OS paging and pre-existing files are outside this control. Never use a production identity for evaluation.
 
-For a disposable lab build, use `cargo build --locked -p app --features memory-cache` with the platform prerequisites installed. This keeps the desktop home and guest SQLite stores in memory, including SQLite temporary tables. Settings, drafts and unsent messages in those stores disappear on exit. Use an isolated test profile. Browser profiles, image files, crash logs, downloads, OS paging and existing on-disk data are outside this control. The normal build still uses disk. Do not connect external calendars in a disposable profile.
+Windows disables the WebView2 primary-account SSO option and leaves the MSAL key cookie lifetime alone. Existing browser cookies may still sign you in. Profile cleanup failures block startup until a retry succeeds. See [Windows lab behavior](docs/decisions/0043-windows-lab-profile.md).
+
+Linux and macOS retain disk storage by default. For session-only SQLite there, use `cargo build --locked -p app --features memory-cache` with the platform prerequisites installed. Leave external calendars disconnected in this mode.
 
 ## Features
 
@@ -47,7 +49,7 @@ For a disposable lab build, use `cargo build --locked -p app --features memory-c
 - Send, edit, delete, react, quote-reply, forward, save, pin, @mentions
 - Images, files, link previews, GIFs, stickers, Adaptive Cards
 - Rich text with Markdown shortcuts, emoji picker, `:thumbsup:`-style shortcodes
-- Scheduled send (`Ctrl+Shift+Enter`), drafts survive a restart
+- Scheduled send (`Ctrl+Shift+Enter`), drafts survive restart only with a persistent cache
 - Teams keyboard shortcuts, `Ctrl+.` lists them all
 
 **Calls and meetings**
@@ -60,7 +62,7 @@ For a disposable lab build, use `cargo build --locked -p app --features memory-c
 
 **Calendar**
 
-- Outlook calendar, optionally merged with Google Calendar accounts
+- Outlook calendar, with optional Google Calendar integration on Linux and macOS
 
 **Agents (MCP) on Linux and macOS**
 
@@ -108,10 +110,10 @@ Settings > Devices lets you opt into pseudonymized call reports. The app retains
 </details>
 
 <details>
-<summary><b>Google Calendar</b></summary>
+<summary><b>Google Calendar on Linux and macOS</b></summary>
 
 1. Settings > Calendar accounts > Connect Google.
-2. Finish sign-in in the browser. If Google says the app is not verified, choose Advanced, then continue.
+2. Finish sign-in in the browser. Stop if Google cannot verify the app.
 3. Pick the home calendar and optional extra calendars to write new meetings to.
 
 Release builds include an OAuth client. To use your own, paste its client ID and secret on the same page. Local builds without a built-in client read `TEAMS_GOOGLE_CLIENT_ID` and `TEAMS_GOOGLE_CLIENT_SECRET`.
@@ -146,13 +148,13 @@ Rusty Teams signs you in through a hidden Teams web page and borrows that page's
 <details>
 <summary><b>Sign-in and tokens</b></summary>
 
-1. A hidden browser page loads Teams web with its own profile. On Windows this is WebView2, so single sign-on with the Windows account usually just works. On Linux, an identity broker on the session bus (Intune broker or Himmelblau) provides SSO, so device-based conditional access passes.
+1. A hidden browser page loads Teams web with its own profile. Windows uses a separate WebView2 profile. On Linux an identity broker may provide SSO. Verify Conditional Access in a test tenant.
 2. If Teams asks for a login, the login window shows itself. Afterwards the page stays parked in the background.
 3. A small script (`crates/session/assets/fetch.js`) picks the matching token from the page's MSAL cache and refreshes it when needed.
-4. Rust sends the requests itself and keeps access tokens in memory only, never logged. The Microsoft session persists in the sign-in browser profile: its MSAL cache is on disk and its cache-key cookie is kept for 90 days (`crates/session/src/msal_key.rs`). `TEAMS_PAGE_FETCH=1` sends everything through the page instead.
+4. Rust sends requests with access tokens. The sign-in browser can retain session data on disk. The 90-day cache-key cookie extension is disabled on Windows. `TEAMS_PAGE_FETCH=1` sends everything through the page instead.
 5. The Trouter socket is opened from Rust too, so the page can stay parked during a call.
 
-Google Calendar refresh tokens use the OS keyring, keyed by account id; access tokens stay in memory. Existing plaintext Google tokens are removed from calendar metadata only after their keyring write succeeds. If the keyring is unavailable, the existing tokens remain in the private database and migration retries after restart. Inactive organizations keep their legacy plaintext tokens until that organization's calendar accounts are loaded. Connecting a Google account requires an available keyring.
+On Linux and macOS, Google Calendar refresh tokens use the OS keyring, keyed by account id; access tokens stay in memory. Existing plaintext Google tokens are removed from calendar metadata only after their keyring write succeeds. If the keyring is unavailable, the existing tokens remain in the private database and migration retries after restart. Inactive organizations keep their legacy plaintext tokens until that organization's calendar accounts are loaded. Connecting a Google account requires an available keyring.
 
 </details>
 
@@ -161,7 +163,7 @@ Google Calendar refresh tokens use the OS keyring, keyed by account id; access t
 
 | Step | What happens |
 |---|---|
-| Start | The UI renders from the SQLite cache right away |
+| Start | The Windows desktop starts with a fresh SQLite database |
 | Sync | `core` fetches chats and channels from Graph with delta queries, pins and folders from the chat service |
 | Live | `chatsvc` keeps the Trouter socket open. An event only says "something changed", the content is then fetched fresh |
 | Write | Sends, edits and reactions go out through Graph or the chat service, then the cache updates |
@@ -216,7 +218,7 @@ sudo apt install clang mold sccache pkg-config libclang-dev libglib2.0-dev libfo
 | Task | Command |
 |---|---|
 | Tests | `cargo test` |
-| Windows `.exe` from WSL or Linux | `scripts/build-windows.sh crates/app teams` |
+| Windows cross-build from WSL or Linux, outside the verified CI staging path | `scripts/build-windows.sh crates/app teams` |
 | macOS `.app` for Apple Silicon (Xcode CLT only) | `scripts/build-macos.sh crates/app teams` |
 | macOS `.app` for Intel Macs (Xcode CLT only) | `MACOS_TARGET=x86_64-apple-darwin scripts/build-macos.sh crates/app teams` |
 | Linux packages in `dist/release` (deb and rpm need [nfpm](https://nfpm.goreleaser.com)) | `packaging/linux/package.sh` |

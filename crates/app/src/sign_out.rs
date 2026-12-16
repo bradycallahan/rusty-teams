@@ -31,7 +31,7 @@ const ACCOUNT_ENTRIES: [&str; 6] = [
     "banners",
 ];
 /// The WebView2 profiles of both contexts, in the data folder (Windows has no managed
-/// Chromium profile). Must match `WEBVIEW_FOLDER` in `crates/app/src/main.rs`.
+/// Chromium profile). Must match `WEBVIEW_FOLDER` in `crates/app/src/account_session.rs`.
 #[cfg(windows)]
 const WEBVIEW_FOLDERS: [&str; 2] = ["WebView2", "WebView2-personal"];
 /// Every org's cache: `cache.sqlite3`, `cache-<tenant id>.sqlite3` and their `-wal`/`-shm`.
@@ -48,9 +48,11 @@ const HANG_UP_POLL: Duration = Duration::from_millis(100);
 const REMOVE_WAIT: Duration = Duration::from_secs(10);
 const REMOVE_POLL: Duration = Duration::from_millis(250);
 /// The OS keyring may wait on an unlock prompt; the start does not wait longer than this.
+#[cfg(not(windows))]
 const KEYRING_WAIT: Duration = Duration::from_secs(5);
 /// A start that cannot finish the sign-out tries again on the next start, at most this often,
 /// so a file that never goes does not remove every new sign-in after it.
+#[cfg(not(windows))]
 const MAX_ATTEMPTS: u32 = 3;
 /// The browser gets this long to close by itself before it is killed.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -168,12 +170,35 @@ fn marker_path(account: &Account) -> Option<PathBuf> {
         .map(|folder| folder.join(MARKER_FILE))
 }
 
+/// Never open a partially signed-out lab account. Keep the marker until every step succeeds.
+#[cfg(windows)]
+pub fn finish_pending(account: &Account) -> Option<&'static str> {
+    let Some(marker) = marker_path(account) else {
+        crate::managed_windows::stop("The lab profile folder is unavailable.");
+    };
+    let result = crate::managed_windows::finish_pending(&marker, |root| {
+        if remove_account(account, root).is_empty() {
+            Ok(())
+        } else {
+            Err(std::io::Error::other("profile cleanup incomplete"))
+        }
+    });
+    if result.is_err() {
+        app_base::diagnostics::record("sign-out: profile cleanup incomplete, startup blocked");
+        crate::managed_windows::stop(
+            "Sign-out could not finish. Close any other Rusty Teams Lab windows and retry. If this continues, contact support. The previous profile will stay blocked.",
+        );
+    }
+    None
+}
+
 /// Runs at start, before the store, the orgs and the sign-in browser open: after a sign-out,
 /// removes the session and the account's files of both contexts. Linux and macOS find their
-/// sign-in browser profiles themselves, Windows the WebView2 folders.
+/// sign-in browser profiles themselves.
 ///
 /// When something cannot be removed the marker stays, so the next start tries again (up to
 /// [`MAX_ATTEMPTS`] starts). Returns the text key of the notice the window shows then.
+#[cfg(not(windows))]
 pub fn finish_pending(account: &Account) -> Option<&'static str> {
     let marker = marker_path(account).filter(|marker| marker.exists())?;
     let data_dir = marker.parent()?;
@@ -195,6 +220,7 @@ pub fn finish_pending(account: &Account) -> Option<&'static str> {
     Some("sign_out.given_up")
 }
 
+#[cfg(any(not(windows), test))]
 fn attempts(marker_text: &str) -> u32 {
     marker_text.trim().parse().unwrap_or(0)
 }
@@ -216,9 +242,17 @@ fn remove_account(account: &Account, data_dir: &Path) -> Vec<String> {
                 .collect();
         }
     }
-    remove_calendar_credentials(&account_paths(data_dir));
+    // The Windows lab never links external calendars or opens on-disk account databases.
+    #[cfg(not(windows))]
+    match account_paths(data_dir) {
+        Ok(paths) => remove_calendar_credentials(&paths),
+        Err(error) => return vec![error.to_string()],
+    }
     // Listed after the caches were read: opening one may have left its journal files.
-    let mut targets = account_paths(data_dir);
+    let mut targets = match account_paths(data_dir) {
+        Ok(paths) => paths,
+        Err(error) => return vec![error.to_string()],
+    };
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     targets.extend(browser_profiles(account));
     #[cfg(windows)]
@@ -231,17 +265,16 @@ fn remove_account(account: &Account, data_dir: &Path) -> Vec<String> {
 
 /// The account's files and folders in the data folder. Logs, crash reports and caches that
 /// are not the account's (sounds, backgrounds) stay.
-fn account_paths(data_dir: &Path) -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir(data_dir) else {
-        return Vec::new();
-    };
-    let mut paths: Vec<PathBuf> = entries
-        .filter_map(Result::ok)
-        .filter(|entry| entry.file_name().to_str().is_some_and(is_account_entry))
-        .map(|entry| entry.path())
-        .collect();
+fn account_paths(data_dir: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut paths = Vec::new();
+    for entry in std::fs::read_dir(data_dir)? {
+        let entry = entry?;
+        if entry.file_name().to_str().is_some_and(is_account_entry) {
+            paths.push(entry.path());
+        }
+    }
     paths.sort();
-    paths
+    Ok(paths)
 }
 
 fn is_account_entry(name: &str) -> bool {
@@ -259,6 +292,7 @@ fn cache_suffix(name: &str) -> Option<&str> {
 }
 
 /// Calendar credentials sit in the OS keyring, outside the files, for every org.
+#[cfg(not(windows))]
 fn remove_calendar_credentials(targets: &[PathBuf]) {
     let accounts: Vec<store::CalendarAccounts> = targets
         .iter()
@@ -461,10 +495,17 @@ mod tests {
         }
         std::fs::create_dir(root.path().join("images")).unwrap();
         let names: Vec<String> = account_paths(root.path())
+            .unwrap()
             .iter()
             .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
             .collect();
         assert_eq!(names, ["cache.sqlite3", "cache.sqlite3-wal", "images"]);
+    }
+
+    #[test]
+    fn a_failed_listing_is_not_an_empty_profile() {
+        let root = tempfile::tempdir().unwrap();
+        assert!(account_paths(&root.path().join("missing")).is_err());
     }
 
     #[test]
@@ -547,6 +588,38 @@ mod tests {
         remove(&file).unwrap();
         remove(&root.path().join("missing")).unwrap();
         assert!(!folder.exists() && !file.exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn locked_profile_blocks_reuse_until_a_clean_retry() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let marker = root.path().join(super::MARKER_FILE);
+        std::fs::write(&marker, b"").unwrap();
+        let profile = root.path().join(super::WEBVIEW_FOLDERS[0]);
+        std::fs::create_dir(&profile).unwrap();
+        let locked = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .share_mode(0)
+            .open(profile.join("fixture"))
+            .unwrap();
+        let retry = || {
+            crate::managed_windows::finish_pending(&marker, |_| {
+                if remove_all(std::slice::from_ref(&profile), Instant::now()).is_empty() {
+                    Ok(())
+                } else {
+                    Err(std::io::ErrorKind::PermissionDenied.into())
+                }
+            })
+        };
+        assert!(retry().is_err());
+        assert!(marker.exists());
+        drop(locked);
+        retry().unwrap();
+        assert!(!marker.exists());
+        assert!(!profile.exists());
     }
 
     #[cfg(unix)]

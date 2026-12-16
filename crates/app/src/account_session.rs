@@ -22,7 +22,7 @@ const WEBVIEW_FOLDER: &str = "WebView2";
 #[cfg(windows)]
 const PERSONAL_WEBVIEW_FOLDER: &str = "WebView2-personal";
 #[cfg(windows)]
-const DEMO_WEBVIEW_FOLDER: &str = "rusty-teams-demo-WebView2";
+const DEMO_WEBVIEW_FOLDER: &str = "rustyteamslab-demo-WebView2";
 const STORE_OPEN_ATTEMPTS: u32 = 20;
 const STORE_OPEN_INTERVAL: std::time::Duration = std::time::Duration::from_millis(500);
 
@@ -89,19 +89,15 @@ impl AccountSession {
             }
         };
         let context = account_context.context;
-        // A refused consumer token on the work path left the Windows account signed in the work
-        // profile. Start without OS single sign-on and drop that profile once, so Microsoft's
-        // account picker shows instead of the same silent sign-in (issue #350). The personal path
-        // keeps both: there the personal account is the point.
+        // Never offer the Windows primary account to a lab webview. Only the refusal
+        // marker authorizes the one-time reset described in ADR 0034.
         #[cfg(windows)]
-        let os_sso = arguments.demo
-            || context == TeamsContext::Personal
-            || !app_base::account_context::os_sso_refused(&account);
+        let os_sso = false;
         #[cfg(windows)]
         if !arguments.demo
             && arguments.database.is_none()
             && arguments.endpoint.is_none()
-            && !os_sso
+            && app_base::account_context::os_sso_refused(&account)
             && context == TeamsContext::Work
             && !app_base::account_context::os_sso_profile_dropped(&account)
         {
@@ -119,7 +115,7 @@ impl AccountSession {
         if arguments.demo {
             crate::inline_video::configure(
                 std::env::temp_dir().join(&*account.scoped(DEMO_WEBVIEW_FOLDER)),
-                true,
+                os_sso,
             );
         }
         let mut orgs = if arguments.demo || context == TeamsContext::Personal {
@@ -378,7 +374,7 @@ pub(crate) fn data_path(account: &Account, name: &str) -> PathBuf {
 
 pub(crate) fn open_store(path: &Path) -> Store {
     // All home and guest opens go through this function. Never fall back to disk.
-    if cfg!(feature = "memory-cache") {
+    if cfg!(any(windows, feature = "memory-cache")) {
         return Store::open_in_memory().expect("session-only cache");
     }
     for _ in 1..STORE_OPEN_ATTEMPTS {
@@ -412,7 +408,9 @@ fn drop_work_profile(account: &Account) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Account, AccountSession, AppState, Arguments, TeamsContext, user_activity};
+    #[cfg(not(any(windows, feature = "memory-cache")))]
+    use super::TeamsContext;
+    use super::{Account, AccountSession, AppState, Arguments, user_activity};
 
     #[test]
     fn a_demo_session_stays_out_of_the_account_folder_and_starts_no_backend() {
@@ -426,6 +424,8 @@ mod tests {
         session.start(&arguments, &user_activity::UserInput::new(), String::new());
         #[cfg(not(windows))]
         session.start(&arguments, &user_activity::UserInput::new());
+        #[cfg(windows)]
+        assert!(!session.os_sso);
         assert_eq!(session.account, account);
         assert!(session.mode.demo && !session.mode.needs_email_prompt);
         assert!(!account.data_local_dir().unwrap().exists());
@@ -436,7 +436,7 @@ mod tests {
         assert!(state.browser.is_none());
     }
 
-    #[cfg(feature = "memory-cache")]
+    #[cfg(any(windows, feature = "memory-cache"))]
     #[test]
     fn session_only_stores_are_independent_and_leave_existing_files_alone() {
         use super::open_store;
@@ -453,7 +453,7 @@ mod tests {
         assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1);
     }
 
-    #[cfg(not(feature = "memory-cache"))]
+    #[cfg(not(any(windows, feature = "memory-cache")))]
     #[test]
     fn a_session_opens_the_cache_the_database_flag_names() {
         let folder = tempfile::tempdir().unwrap();

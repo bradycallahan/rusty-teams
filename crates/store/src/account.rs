@@ -11,6 +11,9 @@ use directories::ProjectDirs;
 use crate::store::{DATA_DIR_NAME, LEGACY_DATA_DIR_NAME};
 
 pub const ACCOUNT_FLAG: &str = "--account";
+// Do not reuse the upstream product's WebView2 profiles, files or migration paths.
+// A hyphenated suffix could collide with an existing named upstream account.
+const LAB_DATA_DIR: &str = "RustyTeamsLab";
 const MAX_NAME_LENGTH: usize = 32;
 const PORT_SPAN: u32 = 1000;
 const PORT_PROBES: u32 = 8;
@@ -151,6 +154,9 @@ impl Account {
     /// the account runs. A folder that cannot move (another process holds a file in it) keeps
     /// the old name for this run; the next start tries again.
     pub fn move_legacy_folders(&self) -> Result<bool, String> {
+        if cfg!(windows) {
+            return Ok(false);
+        }
         let account = self.name();
         let (Some(legacy), Some(new)) = (
             named_dirs(LEGACY_DATA_DIR_NAME, account),
@@ -163,6 +169,9 @@ impl Account {
 }
 
 fn base_name(account: Option<&str>) -> &'static str {
+    if cfg!(windows) {
+        return LAB_DATA_DIR;
+    }
     let exists = |name| {
         named_dirs(name, account).is_some_and(|directories| {
             directories.data_local_dir().is_dir() || directories.data_dir().is_dir()
@@ -308,6 +317,24 @@ mod tests {
         );
         assert_eq!(fallback_ports_for(3, None), [2, 1]);
         assert!(fallback_ports_for(9222, Some("work")).is_empty());
+    }
+
+    #[test]
+    fn lab_profile_is_separate_from_upstream_and_legacy_accounts() {
+        for name in [None, Some("work")] {
+            let lab = named_dirs(LAB_DATA_DIR, name).unwrap();
+            for base in [DATA_DIR_NAME, LEGACY_DATA_DIR_NAME] {
+                for other in [None, Some("work"), Some("lab")] {
+                    let normal = named_dirs(base, other).unwrap();
+                    assert!(!lab.data_local_dir().starts_with(normal.data_local_dir()));
+                    assert!(!lab.data_dir().starts_with(normal.data_dir()));
+                }
+            }
+            if cfg!(windows) {
+                assert_eq!(base_name(name), LAB_DATA_DIR);
+                assert!(!Account::unchecked(name).move_legacy_folders().unwrap());
+            }
+        }
     }
 
     #[test]

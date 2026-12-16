@@ -17,6 +17,9 @@ use chatsvc::{
 use crate::app_state::AppState;
 use crate::runtime;
 
+// A session-only Windows cache cannot own persistent third-party credentials.
+const EXTERNAL_CALENDARS: bool = !cfg!(windows);
+
 impl AppState {
     pub fn calendar_accounts(&self) -> CalendarAccounts {
         load_calendar_accounts(&self.store)
@@ -46,6 +49,9 @@ impl AppState {
         password: String,
         cx: &mut Context<Self>,
     ) {
+        if !EXTERNAL_CALENDARS {
+            return;
+        }
         let store = self.store.clone();
         let connecting = runtime::spawn(async move {
             let mut accounts = load_calendar_accounts(&store);
@@ -126,6 +132,9 @@ impl AppState {
         summary: String,
         cx: &mut Context<Self>,
     ) {
+        if !EXTERNAL_CALENDARS {
+            return;
+        }
         let store = self.store.clone();
         let connecting = runtime::spawn(async move {
             let mut accounts = load_calendar_accounts(&store);
@@ -307,6 +316,9 @@ impl AppState {
     }
 
     pub fn reopen_google_connect(&mut self, cx: &mut Context<Self>) {
+        if !EXTERNAL_CALENDARS {
+            return;
+        }
         if let Some(url) = self.google_connect_pending.clone() {
             crate::external_browser::open_url(cx, &self.store, &url);
         }
@@ -320,6 +332,9 @@ impl AppState {
     }
 
     pub fn connect_google_calendar(&mut self, cx: &mut Context<Self>) {
+        if !EXTERNAL_CALENDARS {
+            return;
+        }
         if self.google_connect_pending.is_some() {
             self.reopen_google_connect(cx);
             return;

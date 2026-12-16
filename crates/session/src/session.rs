@@ -618,11 +618,12 @@ impl Session {
 
     /// Whether [`Session::persist_msal_key`] can run on this transport.
     pub fn can_persist_msal_key(&self) -> bool {
-        self.transport.supports_cookie_storage()
+        // The Windows lab leaves browser session-cookie lifetimes unchanged.
+        !cfg!(windows) && self.transport.supports_cookie_storage()
     }
 
     /// Gives MSAL's session-cookie cache key an expiry so the next start can still read the token
-    /// cache. Works over CDP for WebView2 and a managed Chrome session, and over BiDi for Firefox
+    /// cache. Allowed on supported non-Windows transports, including Firefox over BiDi
     /// through the `storage` module.
     pub async fn persist_msal_key(&self) -> Result<bool> {
         if !self.can_persist_msal_key() {
@@ -826,6 +827,19 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(answers[0].status, 0);
+    }
+
+    #[tokio::test]
+    async fn windows_never_extends_the_browser_session_cookie() {
+        let transport = Arc::new(HoldRecorder::default());
+        assert!(transport.supports_cookie_storage());
+        let session = Session::with_transport(transport, SessionConfig::default())
+            .await
+            .unwrap();
+        assert_eq!(session.can_persist_msal_key(), !cfg!(windows));
+        if cfg!(windows) {
+            assert!(!session.persist_msal_key().await.unwrap());
+        }
     }
 
     #[tokio::test]

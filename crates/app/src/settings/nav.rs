@@ -9,13 +9,14 @@ use crate::settings_section::SettingsSection;
 use crate::theme;
 use crate::views::widgets::icon;
 
-pub const TEAMS_GROUP: [SettingsSection; 8] = [
+pub const TEAMS_GROUP: &[SettingsSection] = &[
     SettingsSection::General,
     SettingsSection::Notifications,
     SettingsSection::Appearance,
     SettingsSection::Chats,
     SettingsSection::Calls,
     SettingsSection::Calendar,
+    #[cfg(not(windows))]
     SettingsSection::CalendarAccounts,
     SettingsSection::Devices,
 ];
@@ -142,7 +143,8 @@ pub fn matches(section: SettingsSection, query: &str) -> bool {
 
 pub fn first_match(query: &str, agents_available: bool) -> Option<SettingsSection> {
     TEAMS_GROUP
-        .into_iter()
+        .iter()
+        .copied()
         .chain(RUSTY_GROUP)
         .chain([SettingsSection::Help, SettingsSection::About])
         .filter(|section| agents_available || *section != SettingsSection::Agents)
@@ -228,7 +230,8 @@ pub fn render_nav(
     let item = |section: SettingsSection| nav_item(section, section == active, on_select.clone());
     let query = search.query;
     let teams: Vec<Stateful<Div>> = TEAMS_GROUP
-        .into_iter()
+        .iter()
+        .copied()
         .filter(|section| matches(*section, query))
         .map(item)
         .collect();

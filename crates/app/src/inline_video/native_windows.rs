@@ -29,7 +29,7 @@ fn host() -> Option<EmbedHost> {
     let folder = USER_DATA_FOLDER.get()?;
     // Same options as the sign-in host: WebView2 refuses a second environment with other
     // options on the same user data folder.
-    let os_sso = USER_OS_SSO.get().copied().unwrap_or(true);
+    let os_sso = USER_OS_SSO.get().copied().unwrap_or(false);
     Some(HOST.with(|host| {
         host.get_or_init(|| EmbedHost::new(folder.clone(), os_sso))
             .clone()

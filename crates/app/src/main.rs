@@ -26,6 +26,8 @@ mod loaded_orgs;
 #[cfg(any(target_os = "macos", test))]
 mod mac_terminate;
 mod main_window;
+#[cfg(any(windows, test))]
+mod managed_windows;
 mod mermaid;
 pub mod notify;
 mod quit;
@@ -62,7 +64,10 @@ const WINDOW_HEIGHT: f32 = 820.;
 const WINDOW_MIN_WIDTH: f32 = 640.;
 const WINDOW_MIN_HEIGHT: f32 = 480.;
 const ENDPOINT_UNREGISTER_TIMEOUT: Duration = Duration::from_millis(800);
+#[cfg(not(windows))]
 const SINGLE_INSTANCE_NAME: &str = "rusty-teams";
+#[cfg(windows)]
+const SINGLE_INSTANCE_NAME: &str = "rustyteamslab";
 
 #[derive(Default)]
 struct Arguments {
@@ -207,6 +212,19 @@ fn main() {
         eprintln!("{error}");
         std::process::exit(2);
     }
+    #[cfg(windows)]
+    {
+        if arguments.database.is_some() || arguments.endpoint.is_some() {
+            managed_windows::stop(
+                "This lab build does not accept custom databases or browser endpoints.",
+            );
+        }
+        if store::account::process().data_local_dir().is_none() {
+            managed_windows::stop(
+                "The lab profile folder is unavailable. Check your Windows profile and retry.",
+            );
+        }
+    }
     let folder_move = (!arguments.demo
         && arguments.database.is_none()
         && std::env::var_os(updater::RELAUNCH_ENV).is_none()
@@ -227,6 +245,7 @@ fn main() {
     crash_log::install(
         app_base::support::crash_log_path().unwrap_or_else(|| data_path(crash_log::CRASH_LOG_FILE)),
     );
+    #[cfg(not(windows))]
     app_base::native_dumps::install(
         data_path("native-dumps"),
         app_base::support::crash_log_path().unwrap_or_else(|| data_path(crash_log::CRASH_LOG_FILE)),
