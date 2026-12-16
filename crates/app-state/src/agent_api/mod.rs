@@ -746,9 +746,6 @@ impl AgentApi {
         }
         match result {
             Ok(server) => {
-                if self.demo {
-                    println!("mcp: {} token={}", endpoint_url(port), self.token);
-                }
                 self.server = Some(server);
                 self.status = ServerStatus::Running(port);
             }

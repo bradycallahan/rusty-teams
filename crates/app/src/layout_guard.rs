@@ -401,6 +401,15 @@ mod frames {
         SettingsSection::Agents,
         "Agents pages carry their own PAGE_PADDING side inset, the body narrows its side padding to keep the text edge",
     )];
+    // Independent of the production navigation list so a policy regression fails the guard.
+    fn hidden_in_windows_lab(section: SettingsSection) -> bool {
+        cfg!(windows)
+            && matches!(
+                section,
+                SettingsSection::Agents | SettingsSection::Mcp | SettingsSection::CalendarAccounts
+            )
+    }
+
     const SETTINGS_SECTIONS: [SettingsSection; 12] = [
         SettingsSection::General,
         SettingsSection::Notifications,
@@ -3333,7 +3342,9 @@ mod frames {
     fn settings_dialog_keeps_its_inset_at_every_size(cx: &mut TestAppContext) {
         let sections: Vec<_> = SETTINGS_SECTIONS
             .into_iter()
-            .filter(|section| *section != SettingsSection::Devices)
+            .filter(|section| {
+                *section != SettingsSection::Devices && !hidden_in_windows_lab(*section)
+            })
             .collect();
         check_settings_dialog(cx, &sections);
     }
@@ -3353,7 +3364,7 @@ mod frames {
     }
 
     fn check_settings_dialog(cx: &mut TestAppContext, sections: &[SettingsSection]) {
-        let (handle, state) = mount_with(cx, true);
+        let (handle, state) = mount_with(cx, !cfg!(windows));
         let mut visual = VisualTestContext::from_window(handle, cx);
         for (width, height) in SIZES.into_iter().chain([(960., 640.)]) {
             visual.simulate_resize(size(px(width), px(height)));
@@ -3419,10 +3430,17 @@ mod frames {
             } else {
                 Box::leak(item_selector(section).into_boxed_str())
             };
-            let (Some(label_bounds), Some(item)) = (
+            let bounds = (
                 visual.debug_bounds(label_path),
                 visual.debug_bounds(item_path),
-            ) else {
+            );
+            if hidden_in_windows_lab(section) {
+                if bounds.0.is_some() || bounds.1.is_some() {
+                    found.push((item_path.to_owned(), "disabled section rendered".to_owned()));
+                }
+                continue;
+            }
+            let (Some(label_bounds), Some(item)) = bounds else {
                 if section != SettingsSection::Agents {
                     found.push((label_path.to_owned(), "not rendered".to_owned()));
                 }
