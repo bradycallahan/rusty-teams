@@ -8,9 +8,5 @@ $digest = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
 $report = Join-Path $env:RUNNER_TEMP ("lab-" + [guid]::NewGuid() + ".json")
 $env:RUSTY_TEAMS_DEBUG_LOG = '1'
 & ./scripts/windows-lab/Test-Lab.ps1 -Executable $exe -ExpectedSHA256 $digest -Report $report
-$proof = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
-if ($proof.status -ne 'DEMO_PASS' -or $proof.sha256 -ne $digest -or
-    $proof.profiles.Count -ne 2 -or $proof.authenticated -or $proof.deploymentApproved) {
-    throw 'Invalid evidence.'
-}
-Write-Output ('LAB_EVIDENCE=' + ($proof | ConvertTo-Json -Depth 5 -Compress))
+& python .github/scripts/lab_evidence.py $report $digest
+if ($LASTEXITCODE -ne 0) { throw 'Invalid lab evidence.' }

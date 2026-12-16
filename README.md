@@ -27,9 +27,19 @@ This development branch has no approved Windows installer. Use synthetic data in
 
 The Windows desktop app uses a separate `RustyTeamsLab` profile. It skips legacy migration, self-updates, desktop MCP and agent startup, app-native dumps and third-party calendar connections. Local support export remains available. Review it privately. Call reports require opt-in.
 
-**On Windows, the home and guest chat databases are always in memory.** Local settings, drafts and queued messages in those databases disappear on exit. The app still uses a web session. Browser profiles, image files, crash logs, downloads, OS paging and pre-existing files are outside this control. Never use a production identity for evaluation.
+**On Windows, the home and guest chat databases are always in memory.** Local database settings and queued messages disappear on exit. After identity sync, the Windows app saves draft text and pasted images separately using [per-user DPAPI](docs/decisions/0044-windows-drafts.md). These drafts can survive a restart until cleared, sent or removed during sign-out. Demo drafts stay in memory. The app still uses a web session. Browser profiles, image files, crash logs, downloads, OS paging and pre-existing files are outside this control. Never use a production identity for evaluation.
 
 Windows disables the WebView2 primary-account SSO option and leaves the MSAL key cookie lifetime alone. Existing browser cookies may still sign you in. Profile cleanup failures block startup until a retry succeeds. See [Windows lab behavior](docs/decisions/0043-windows-lab-profile.md).
+
+On a disposable, unjoined Windows VM, disconnect its network and run the following in non-elevated PowerShell 7.2+ from the checkout. Supply the SHA-256 recorded on your build machine. Use only a lab build from this branch. The report path must be new.
+
+```powershell
+$digest = Read-Host 'SHA-256 recorded at build time'
+./scripts/windows-lab/Test-Lab.ps1 -DisposableVM -Executable .\target\debug\teams.exe -ExpectedSHA256 $digest -Report "$PWD\demo.json"
+python .github/scripts/lab_evidence.py .\demo.json $digest
+```
+
+The validator checks both profiles, all sample counts and the allowed JSON fields before printing the report. It cannot authenticate who created the report. Socket snapshots can miss short connections. A demo pass leaves deployment blocked and says nothing about signed-in traffic.
 
 Linux and macOS retain disk storage by default. For session-only SQLite there, use `cargo build --locked -p app --features memory-cache` with the platform prerequisites installed. Leave external calendars disconnected in this mode.
 
@@ -49,7 +59,7 @@ Linux and macOS retain disk storage by default. For session-only SQLite there, u
 - Send, edit, delete, react, quote-reply, forward, save, pin, @mentions
 - Images, files, link previews, GIFs, stickers, Adaptive Cards
 - Rich text with Markdown shortcuts, emoji picker, `:thumbsup:`-style shortcodes
-- Scheduled send (`Ctrl+Shift+Enter`), drafts survive restart only with a persistent cache
+- Scheduled send (`Ctrl+Shift+Enter`), draft recovery (see the Windows exception above)
 - Teams keyboard shortcuts, `Ctrl+.` lists them all
 
 **Calls and meetings**
