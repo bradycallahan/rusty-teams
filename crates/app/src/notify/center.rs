@@ -201,7 +201,11 @@ impl NotificationCenter {
         let app_icon = active_appearance::current(cx).app_icon;
         let initial_presence = tray_presence_from(&app.read(cx), false);
         let (waker, mut wakes) = wake::channel();
-        single_instance::wake_on_command(waker.clone());
+        // Demo sessions never claim the process socket. Registering their wakers
+        // here would also let independent UI test schedulers wake each other.
+        if !app.read(cx).mode.demo {
+            single_instance::wake_on_command(waker.clone());
+        }
         let tray = if app.read(cx).mode.demo || !settings.show_in_tray {
             None
         } else {
@@ -1482,12 +1486,14 @@ impl NotificationCenter {
             cx.notify();
         }
         self.poll_tray(cx);
-        if single_instance::take_activation() {
-            self.raise_main_window(cx);
-        }
-        for command in single_instance::take_commands() {
-            self.calls
-                .update(cx, |state, cx| state.run_remote_command(&command, cx));
+        if !self.demo_mode {
+            if single_instance::take_activation() {
+                self.raise_main_window(cx);
+            }
+            for command in single_instance::take_commands() {
+                self.calls
+                    .update(cx, |state, cx| state.run_remote_command(&command, cx));
+            }
         }
     }
 
