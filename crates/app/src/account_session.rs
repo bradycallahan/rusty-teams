@@ -111,7 +111,7 @@ impl AccountSession {
             demo_sync: arguments.demo_sync,
             context,
             needs_email_prompt,
-            demo_downloads: true,
+            demo_downloads: arguments.allow_web_assets(),
         };
         #[cfg(windows)]
         if arguments.demo {
@@ -456,6 +456,7 @@ mod tests {
         assert!(!session.os_sso);
         assert_eq!(session.account, account);
         assert!(session.mode.demo && !session.mode.needs_email_prompt);
+        assert_eq!(session.mode.demo_downloads, !cfg!(windows));
         assert!(!account.data_local_dir().unwrap().exists());
 
         let mut state = AppState::new(session.store.clone(), session.mode);

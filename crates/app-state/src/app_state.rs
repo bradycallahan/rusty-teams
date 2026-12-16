@@ -141,7 +141,7 @@ pub struct Mode {
     /// profile yet. No browser/backend has started; the splash shows an email prompt
     /// instead (`ColdStartEmailPrompt`).
     pub needs_email_prompt: bool,
-    /// The demo downloads the public Teams emoticons; tests leave it off and never touch the network.
+    /// Public emoticon downloads are off for Windows demos and tests.
     pub demo_downloads: bool,
 }
 

@@ -90,6 +90,14 @@ struct Arguments {
     remote_command: Option<RemoteCommand>,
 }
 
+impl Arguments {
+    // Both the demo emoticon loader and GPUI's independent HTTP client must
+    // stay offline in the Windows lab. Keep normal client behavior for live sessions.
+    fn allow_web_assets(&self) -> bool {
+        !(cfg!(windows) && self.demo)
+    }
+}
+
 fn parse_arguments(input: impl IntoIterator<Item = String>) -> Result<Arguments, String> {
     let mut arguments = Arguments::default();
     let mut input = input.into_iter();
@@ -331,7 +339,10 @@ fn main() {
             .into_owned(),
     );
     let mut application = Application::with_platform(platform);
-    if let Ok(http_client) = reqwest_client::ReqwestClient::user_agent(HTTP_USER_AGENT) {
+    // Otherwise retain GPUI's NullHttpClient for URI images, strips and sounds.
+    if arguments.allow_web_assets()
+        && let Ok(http_client) = reqwest_client::ReqwestClient::user_agent(HTTP_USER_AGENT)
+    {
         application = application.with_http_client(Arc::new(http_client));
     }
     // A Dock click with no window open reopens the main window closed into the tray.
@@ -499,6 +510,16 @@ mod tests {
 
     fn parse(input: &[&str]) -> Result<Arguments, String> {
         parse_arguments(input.iter().map(|argument| argument.to_string()))
+    }
+
+    #[test]
+    fn windows_demos_do_not_request_web_assets() {
+        for flag in ["--demo", "--demo-personal"] {
+            let demo = parse(&[flag, "--account", "ci-lab"]).unwrap();
+            assert_eq!(demo.allow_web_assets(), !cfg!(windows));
+        }
+        assert!(parse(&[]).unwrap().allow_web_assets());
+        assert!(parse(&["--personal"]).unwrap().allow_web_assets());
     }
 
     #[test]
