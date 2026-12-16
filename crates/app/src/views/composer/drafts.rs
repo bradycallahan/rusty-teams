@@ -136,6 +136,10 @@ impl Composer {
                     composer.saved_images = fingerprint.filter(|_| saved);
                 }
                 if DraftWrites::latest(&check, sequence) {
+                    #[cfg(windows)]
+                    if !saved {
+                        composer.draft_warning(cx);
+                    }
                     composer
                         .app
                         .update(cx, |state, cx| state.set_local_previews(previews, cx));
@@ -168,6 +172,11 @@ impl Composer {
     }
 
     fn pending_draft_write(&self, cx: &App) -> Option<(DraftWrite, Option<ImageFingerprint>)> {
+        // A failed read must never turn into an empty draft deletion on quit.
+        #[cfg(windows)]
+        if self.draft_read_failed {
+            return None;
+        }
         let conversation_id = self.draft_key()?;
         let stored = self
             .storable_draft(cx)
@@ -199,7 +208,18 @@ impl Composer {
             .unwrap_or(false);
         self.app
             .update(cx, |state, cx| state.refresh_local_previews(cx));
+        #[cfg(windows)]
+        if !saved {
+            self.draft_warning(cx);
+        }
         saved
+    }
+
+    #[cfg(windows)]
+    fn draft_warning(&self, cx: &mut Context<Self>) {
+        self.app.update(cx, |state, cx| {
+            state.raise_notice(tr("errors.store.protected_draft"), None, cx);
+        });
     }
 
     pub fn save_draft_now(&mut self, cx: &mut Context<Self>) {
@@ -216,16 +236,25 @@ impl Composer {
         let Some(conversation_id) = self.draft_key() else {
             return;
         };
+        #[cfg(windows)]
+        if self.draft_read_failed {
+            return;
+        }
         self.write_draft_now(DraftWrite::Delete(conversation_id), cx);
     }
 
     pub(super) fn load_stored_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let store = &self.app.read(cx).store;
-        let stored = self
-            .draft_key()
-            .and_then(|key| store.draft(&key).ok())
-            .flatten()
-            .and_then(|record| decode(&record.payload, &record.images));
+        let store = self.app.read(cx).store.clone();
+        let record = self.draft_key().map_or(Ok(None), |key| store.draft(&key));
+        let saved = record.as_ref().ok().and_then(Option::as_ref);
+        let stored = saved.and_then(|record| decode(&record.payload, &record.images));
+        #[cfg(windows)]
+        {
+            self.draft_read_failed = record.is_err() || (saved.is_some() && stored.is_none());
+            if self.draft_read_failed {
+                self.draft_warning(cx);
+            }
+        }
         match stored {
             Some(mut outgoing) => {
                 if let (Some(channel), Some(root), Some(reply)) =

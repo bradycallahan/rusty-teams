@@ -2581,6 +2581,7 @@ errors:
     schema_too_new: "Die Datenbankschema-Version %{found} ist neuer, als diese Version unterstützt (%{supported})"
     image_files: "Bilddateicache: %{error}"
     google_credentials: "Auf die Google-Kalender-Zugangsdaten im Schlüsselbund des Systems kann nicht zugegriffen werden"
+    protected_draft: "Geschützte Entwürfe sind nicht verfügbar. Lass diese Unterhaltung geöffnet, bis der Entwurf gespeichert ist."
     poisoned: "Datenbanksperre beschädigt"
   transcript:
     no_recording: "keine fertige Aufzeichnung in diesem Besprechungschat"

@@ -21,6 +21,10 @@ mod models;
 mod outbox;
 mod presence;
 mod proposals;
+#[cfg(windows)]
+mod protected_drafts;
+#[cfg(windows)]
+pub use protected_drafts::DRAFT_FOLDER;
 mod read_horizons;
 mod search;
 mod sidebar;

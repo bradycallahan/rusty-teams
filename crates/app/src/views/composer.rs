@@ -238,6 +238,8 @@ pub struct Composer {
     uploads: HashMap<u64, UploadHandle>,
     demo_failed: HashSet<u64>,
     carry_images_into: Option<String>,
+    #[cfg(windows)]
+    draft_read_failed: bool,
     draft_save: Option<Task<()>>,
     draft_writes: drafts::DraftWrites,
     saved_images: Option<drafts::ImageFingerprint>,
@@ -389,6 +391,8 @@ impl Composer {
             uploads: HashMap::new(),
             demo_failed: HashSet::new(),
             carry_images_into: None,
+            #[cfg(windows)]
+            draft_read_failed: false,
             draft_save: None,
             draft_writes: drafts::DraftWrites::default(),
             saved_images: None,
@@ -1057,6 +1061,10 @@ impl Composer {
             self.format_popup = None;
             self.format_overflow = false;
             self.reset_importance();
+            #[cfg(windows)]
+            {
+                self.draft_read_failed = false;
+            }
             if !carry {
                 self.load_stored_draft(window, cx);
             }

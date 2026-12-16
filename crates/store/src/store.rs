@@ -35,6 +35,8 @@ pub fn default_database_path(account: &crate::account::Account) -> Result<PathBu
 }
 
 pub struct Store {
+    #[cfg(windows)]
+    pub(crate) draft_scope: Option<PathBuf>,
     connection: Mutex<Connection>,
     /// WAL lets these read while the writer holds `connection`; empty for an in-memory store.
     readers: Vec<Mutex<Connection>>,
@@ -128,6 +130,8 @@ impl Store {
         connection.pragma_update(None, "synchronous", "NORMAL")?;
         migrations::migrate(&mut connection)?;
         Ok(Store {
+            #[cfg(windows)]
+            draft_scope: None,
             connection: Mutex::new(connection),
             readers: Vec::new(),
             google_tokens: Mutex::new(HashMap::new()),

@@ -2579,6 +2579,7 @@ errors:
     schema_too_new: "la version %{found} du schéma de la base de données est plus récente que celle prise en charge par cette version (%{supported})"
     image_files: "cache des fichiers image : %{error}"
     google_credentials: "impossible d'accéder aux identifiants Google Agenda dans le trousseau du système"
+    protected_draft: "Brouillons protégés indisponibles. Gardez cette conversation ouverte jusqu’à l’enregistrement du brouillon."
     poisoned: "verrou de la base de données corrompu"
   transcript:
     no_recording: "aucun enregistrement terminé dans cette conversation de réunion"

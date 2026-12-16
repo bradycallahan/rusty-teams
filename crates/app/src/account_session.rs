@@ -23,7 +23,9 @@ const WEBVIEW_FOLDER: &str = "WebView2";
 const PERSONAL_WEBVIEW_FOLDER: &str = "WebView2-personal";
 #[cfg(windows)]
 const DEMO_WEBVIEW_FOLDER: &str = "rustyteamslab-demo-WebView2";
+#[cfg(not(windows))]
 const STORE_OPEN_ATTEMPTS: u32 = 20;
+#[cfg(not(windows))]
 const STORE_OPEN_INTERVAL: std::time::Duration = std::time::Duration::from_millis(500);
 
 pub struct AccountSession {
@@ -373,8 +375,18 @@ pub(crate) fn data_path(account: &Account, name: &str) -> PathBuf {
 }
 
 pub(crate) fn open_store(path: &Path) -> Store {
-    // All home and guest opens go through this function. Never fall back to disk.
-    if cfg!(any(windows, feature = "memory-cache")) {
+    // Home and guest caches stay in RAM. Only Windows drafts get a separate vault.
+    #[cfg(windows)]
+    {
+        Store::open_with_protected_drafts(path).expect("session-only cache")
+    }
+    #[cfg(not(windows))]
+    open_platform_store(path)
+}
+
+#[cfg(not(windows))]
+fn open_platform_store(path: &Path) -> Store {
+    if cfg!(feature = "memory-cache") {
         return Store::open_in_memory().expect("session-only cache");
     }
     for _ in 1..STORE_OPEN_ATTEMPTS {

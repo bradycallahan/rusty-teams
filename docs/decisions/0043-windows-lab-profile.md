@@ -19,7 +19,7 @@ After a requested sign-out, the next regular startup removes the account data de
 
 ## Consequences
 
-Users may need to sign in again. Local drafts, queued messages and database settings are lost at exit. Confirm synthetic messages were delivered before closing. Re-syncing full history can cost memory, CPU and network traffic.
+Users may need to sign in again. Queued messages and database settings are lost at exit. ADR 0044 adds separate protection for local drafts. Confirm synthetic messages were delivered before closing. Re-syncing full history can cost memory, CPU and network traffic.
 
 This profile separates application folders within one user account. It is not an OS security boundary. WebView2 cookies and cache, image files, logs, reports, downloads and OS-managed storage can persist. Windows SSO preferences do not guarantee an interactive prompt. Sign-out does not revoke server sessions.
 

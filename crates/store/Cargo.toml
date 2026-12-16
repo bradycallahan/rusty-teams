@@ -22,6 +22,12 @@ keyring = { version = "3", features = [
     "crypto-rust",
 ] }
 
+[target.'cfg(windows)'.dependencies]
+base64.workspace = true
+sha2 = "0.10"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+zeroize = "1"
+
 [dev-dependencies]
 tempfile.workspace = true
 rusqlite.workspace = true

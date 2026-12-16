@@ -278,6 +278,10 @@ fn account_paths(data_dir: &Path) -> std::io::Result<Vec<PathBuf>> {
 }
 
 fn is_account_entry(name: &str) -> bool {
+    #[cfg(windows)]
+    if name == store::DRAFT_FOLDER {
+        return true;
+    }
     ACCOUNT_ENTRIES.contains(&name) || cache_suffix(name).is_some()
 }
 
@@ -588,6 +592,20 @@ mod tests {
         remove(&file).unwrap();
         remove(&root.path().join("missing")).unwrap();
         assert!(!folder.exists() && !file.exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn sign_out_removes_protected_drafts_across_identities() {
+        let root = tempfile::tempdir().unwrap();
+        let drafts = root.path().join(store::DRAFT_FOLDER);
+        std::fs::create_dir(&drafts).unwrap();
+        for file in ["home", "guest", "personal"] {
+            std::fs::write(drafts.join(file), b"fixture").unwrap();
+        }
+        let targets = super::account_paths(root.path()).unwrap();
+        assert!(remove_all(&targets, Instant::now()).is_empty());
+        assert!(!drafts.exists());
     }
 
     #[cfg(windows)]

@@ -151,3 +151,100 @@ fn saving_only_the_draft_text_keeps_the_stored_images() {
     assert_eq!(loaded.updated_at, at(9));
     assert_eq!(loaded.images, vec![image("pasted.png")]);
 }
+
+#[cfg(windows)]
+mod protected {
+    use super::*;
+    use store::DRAFT_FOLDER;
+
+    fn identify(store: &Store) {
+        store.set_meta("me_user_id", "fixture-owner").unwrap();
+        store.set_meta("me_tenant_id", "fixture-tenant").unwrap();
+    }
+
+    #[test]
+    fn restart_restores_text_and_pasted_images_only_after_identity_sync() {
+        let root = tempfile::tempdir().unwrap();
+        let scope = root.path().join("cache.sqlite3");
+        let open = || Store::open_with_protected_drafts(&scope).unwrap();
+        let mut record = draft("fixture-chat", "fixture-preview");
+        record.images[0].bytes = b"fixture-image".to_vec();
+        let first = open();
+        assert!(first.save_draft(&record).is_err());
+        first.set_meta("me_user_id", "fixture-owner").unwrap();
+        assert!(first.save_draft(&record).is_err());
+        assert!(!root.path().join(DRAFT_FOLDER).exists());
+        identify(&first);
+        first.save_draft(&record).unwrap();
+        record.payload = "fixture-body".into();
+        let mut text = record.clone();
+        text.images.clear();
+        first.save_draft_text(&text).unwrap();
+        drop(first);
+        assert!(!scope.exists());
+        for file in std::fs::read_dir(root.path().join(DRAFT_FOLDER)).unwrap() {
+            let contents = std::fs::read(file.unwrap().path()).unwrap();
+            for marker in ["fixture-", "pasted.png", "Zml4dHVyZS1pbWFnZQ"] {
+                assert!(
+                    !contents
+                        .windows(marker.len())
+                        .any(|b| b == marker.as_bytes())
+                );
+            }
+        }
+        let second = open();
+        assert!(second.draft("fixture-chat").is_err());
+        assert!(second.draft_previews().unwrap().is_empty());
+        identify(&second);
+        assert_eq!(second.draft("fixture-chat").unwrap(), Some(record));
+        assert_eq!(
+            second.draft_previews().unwrap()["fixture-chat"],
+            "fixture-preview"
+        );
+        second.delete_draft("fixture-chat").unwrap();
+        let third = open();
+        identify(&third);
+        assert!(third.draft("fixture-chat").unwrap().is_none());
+    }
+
+    #[test]
+    fn users_tenants_and_guest_stores_do_not_share_drafts() {
+        let root = tempfile::tempdir().unwrap();
+        let open = |name: &str| Store::open_with_protected_drafts(&root.path().join(name)).unwrap();
+        let home = open("cache.sqlite3");
+        identify(&home);
+        home.save_draft(&draft("same", "home")).unwrap();
+        let guest = open("cache-guest.sqlite3");
+        identify(&guest);
+        assert!(guest.draft("same").unwrap().is_none());
+        for name in ["me_user_id", "me_tenant_id"] {
+            home.set_meta(name, "other").unwrap();
+            assert!(home.draft("same").unwrap().is_none());
+            assert!(home.draft_previews().unwrap().is_empty());
+            home.delete_draft("same").unwrap();
+            identify(&home);
+        }
+        assert_eq!(home.draft("same").unwrap().unwrap().preview, "home");
+    }
+
+    #[test]
+    fn damaged_draft_is_never_read_as_plaintext_and_other_previews_survive() {
+        let root = tempfile::tempdir().unwrap();
+        let home = Store::open_with_protected_drafts(&root.path().join("cache.sqlite3")).unwrap();
+        identify(&home);
+        home.save_draft(&draft("first", "first")).unwrap();
+        let file = std::fs::read_dir(root.path().join(DRAFT_FOLDER))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let db = rusqlite::Connection::open(file).unwrap();
+        db.execute("UPDATE sealed SET body=images", []).unwrap();
+        assert!(home.draft("first").is_err());
+        home.save_draft(&draft("second", "intact")).unwrap();
+        let previews = home.draft_previews().unwrap();
+        assert_eq!(previews.len(), 1);
+        assert_eq!(previews["second"], "intact");
+    }
+}

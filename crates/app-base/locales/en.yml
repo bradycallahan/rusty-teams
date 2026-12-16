@@ -2581,6 +2581,7 @@ errors:
     schema_too_new: "database schema version %{found} is newer than this build supports (%{supported})"
     image_files: "image file cache: %{error}"
     google_credentials: "cannot access Google Calendar credentials in the OS keyring"
+    protected_draft: "Cannot access protected drafts. Keep this conversation open until the draft is saved."
     poisoned: "database lock poisoned"
   transcript:
     no_recording: "no finished recording in this meeting chat"

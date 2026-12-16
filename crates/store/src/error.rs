@@ -17,6 +17,9 @@ pub enum Error {
     ImageFiles(#[from] std::io::Error),
     #[error("cannot access Google Calendar credentials in the OS keyring")]
     GoogleCredentials,
+    #[cfg(windows)]
+    #[error("protected draft unavailable")]
+    ProtectedDraft,
     #[error("database lock poisoned")]
     Poisoned,
 }

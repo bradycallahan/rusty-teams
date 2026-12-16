@@ -10,6 +10,10 @@ use crate::time::{from_millis, to_millis};
 
 impl Store {
     pub fn save_draft(&self, record: &DraftRecord) -> Result<()> {
+        #[cfg(windows)]
+        if let Some(scope) = &self.draft_scope {
+            return self.protected_drafts(scope)?.save(record, false);
+        }
         let mut connection = self.lock()?;
         let transaction = connection.transaction()?;
         transaction.execute(
@@ -34,6 +38,10 @@ impl Store {
     }
 
     pub fn save_draft_text(&self, record: &DraftRecord) -> Result<()> {
+        #[cfg(windows)]
+        if let Some(scope) = &self.draft_scope {
+            return self.protected_drafts(scope)?.save(record, true);
+        }
         self.lock()?.execute(
             "INSERT INTO drafts (conversation_id, payload, preview, updated_at) VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT (conversation_id) DO UPDATE SET
@@ -50,6 +58,10 @@ impl Store {
     }
 
     pub fn draft(&self, conversation_id: &str) -> Result<Option<DraftRecord>> {
+        #[cfg(windows)]
+        if let Some(scope) = &self.draft_scope {
+            return self.protected_drafts(scope)?.get(conversation_id);
+        }
         let connection = self.read()?;
         let found = connection
             .query_row(
@@ -75,6 +87,10 @@ impl Store {
     }
 
     pub fn delete_draft(&self, conversation_id: &str) -> Result<()> {
+        #[cfg(windows)]
+        if let Some(scope) = &self.draft_scope {
+            return self.protected_drafts(scope)?.delete(conversation_id);
+        }
         let mut connection = self.lock()?;
         let transaction = connection.transaction()?;
         transaction.execute(
@@ -86,6 +102,10 @@ impl Store {
     }
 
     pub fn draft_previews(&self) -> Result<HashMap<String, String>> {
+        #[cfg(windows)]
+        if let Some(scope) = &self.draft_scope {
+            return self.protected_drafts(scope)?.previews();
+        }
         let connection = self.read()?;
         let mut statement =
             connection.prepare_cached("SELECT conversation_id, preview FROM drafts")?;
