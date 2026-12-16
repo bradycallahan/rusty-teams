@@ -83,7 +83,7 @@ jobs:
       - uses: ./.github/actions/setup-windows
 
       - name: Tests
-        run: cargo test --locked --config "patch.crates-io.gpui-pre-windows.path=\"$GPUI_PRE_WINDOWS_PATCHED\""
+        run: cargo test --locked --no-fail-fast --config "patch.crates-io.gpui-pre-windows.path=\"$GPUI_PRE_WINDOWS_PATCHED\""
 
       - name: Link the Windows desktop client without publishing
         run: cargo build --locked -p app --config "patch.crates-io.gpui-pre-windows.path=\"$GPUI_PRE_WINDOWS_PATCHED\""
