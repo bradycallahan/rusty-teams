@@ -424,6 +424,22 @@ mod tests {
     use super::TeamsContext;
     use super::{Account, AccountSession, AppState, Arguments, user_activity};
 
+    #[cfg(windows)]
+    #[test]
+    fn cold_start_waits_for_identity_without_os_sso_or_a_backend() {
+        let account = Account::named(&format!("cold-test-{}", std::process::id())).unwrap();
+        let root = account.data_local_dir().unwrap();
+        assert!(!root.exists());
+        let arguments = Arguments::default();
+        let mut session = AccountSession::open(account, &arguments);
+        assert!(!session.os_sso);
+        assert!(session.mode.needs_email_prompt);
+        session.start(&arguments, &user_activity::UserInput::new(), String::new());
+        assert!(session.events.is_none());
+        assert!(!root.join(super::WEBVIEW_FOLDER).exists());
+        assert!(!root.join(store::DRAFT_FOLDER).exists());
+    }
+
     #[test]
     fn a_demo_session_stays_out_of_the_account_folder_and_starts_no_backend() {
         let arguments = Arguments {

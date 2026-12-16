@@ -802,3 +802,14 @@ extern "system" fn window_procedure(
     }
     LRESULT(0)
 }
+
+#[test]
+fn primary_account_sso_follows_the_requested_webview_policy() {
+    for requested in [false, true] {
+        let options = environment_options(requested);
+        let mut actual = windows_core::BOOL::from(!requested);
+        // SAFETY: the getter writes to a live BOOL owned by this thread.
+        unsafe { options.AllowSingleSignOnUsingOSPrimaryAccount(&mut actual) }.unwrap();
+        assert_eq!(actual.as_bool(), requested);
+    }
+}

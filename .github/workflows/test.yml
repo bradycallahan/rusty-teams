@@ -88,6 +88,14 @@ jobs:
       - name: Link the Windows desktop client without publishing
         run: cargo build --locked -p app --config "patch.crates-io.gpui-pre-windows.path=\"$GPUI_PRE_WINDOWS_PATCHED\""
 
+      - name: Verify lab signature status and sample demo sockets
+        if: github.ref == 'refs/heads/hardening/windows-managed' && github.event_name == 'push'
+        shell: pwsh
+        timeout-minutes: 3
+        env:
+          LAB_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: ./.github/scripts/verify_windows_lab.ps1
+
   macos:
     if: github.ref != 'refs/heads/hardening/windows-managed'
     name: macOS check
