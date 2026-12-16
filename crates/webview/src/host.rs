@@ -230,10 +230,35 @@ pub(crate) fn environment_options(os_sso: bool) -> ICoreWebView2EnvironmentOptio
     options.into()
 }
 
+/// Keep both the sign-in host and embedded media in the profile sign-out owns.
+/// Never change Windows policy. A redirected environment must not get a controller.
+pub(crate) fn profile_matches(
+    environment: &ICoreWebView2Environment,
+    expected: &std::path::Path,
+) -> bool {
+    let Ok(info) = environment.cast::<ICoreWebView2Environment7>() else {
+        return false;
+    };
+    let mut folder = PWSTR::null();
+    // SAFETY: the getter writes a COM-allocated string to a live out parameter.
+    if unsafe { info.UserDataFolder(&mut folder) }.is_err() || folder.is_null() {
+        return false;
+    }
+    let actual = take_pwstr(folder);
+    expected.is_absolute() && std::path::Path::new(&actual) == expected
+}
+
+pub(crate) fn profile_overridden() -> bool {
+    std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_some_and(|value| !value.is_empty())
+}
+
 fn create_environment(
     user_data_folder: &std::path::Path,
     os_sso: bool,
 ) -> std::result::Result<ICoreWebView2Environment, String> {
+    if profile_overridden() {
+        return Err("WebView2 profile override conflicts with account isolation".to_owned());
+    }
     let options = environment_options(os_sso);
     let folder = HSTRING::from(user_data_folder.as_os_str());
     let (sender, receiver) = mpsc::channel();
@@ -249,11 +274,15 @@ fn create_environment(
         }),
     )
     .map_err(|error| format!("WebView2 runtime: {error}"))?;
-    receiver
+    let environment = receiver
         .recv()
         .ok()
         .flatten()
-        .ok_or_else(|| "WebView2 runtime returned no environment".to_owned())
+        .ok_or_else(|| "WebView2 runtime returned no environment".to_owned())?;
+    if !profile_matches(&environment, user_data_folder) {
+        return Err("WebView2 could not confirm the isolated account folder".to_owned());
+    }
+    Ok(environment)
 }
 
 fn create_view(
@@ -801,6 +830,37 @@ extern "system" fn window_procedure(
         _ => return unsafe { DefWindowProcW(window, message, wparam, lparam) },
     }
     LRESULT(0)
+}
+
+#[test]
+fn lab_browser_arguments_do_not_disable_phishing_protection() {
+    for argument in BROWSER_ARGUMENTS.split_ascii_whitespace() {
+        assert!(!argument.starts_with("--disable-client-side-phishing-detection"));
+        assert!(!argument.starts_with("--safebrowsing-disable"));
+    }
+}
+
+#[test]
+fn runtime_confirms_its_profile_before_any_navigation() {
+    // Run COM on its own STA. No controller, remote URL or account is involved.
+    std::thread::spawn(|| {
+        let root = tempfile::tempdir().unwrap();
+        let work = root.path().join("WebView2");
+        let personal = root.path().join("WebView2-personal");
+        std::fs::create_dir(&work).unwrap();
+        // SAFETY: the apartment belongs to this thread. Release COM objects first.
+        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }
+            .ok()
+            .unwrap();
+        {
+            let environment = create_environment(&work, false).unwrap();
+            assert!(profile_matches(&environment, &work));
+            assert!(!profile_matches(&environment, &personal));
+        }
+        unsafe { windows::Win32::System::Com::CoUninitialize() };
+    })
+    .join()
+    .unwrap();
 }
 
 #[test]

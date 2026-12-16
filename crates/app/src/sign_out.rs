@@ -134,25 +134,16 @@ fn restart(state: &Entity<AppState>, cx: &mut App) {
     let result = marker_path(&state.read(cx).account)
         .ok_or_else(|| std::io::Error::other("no data folder"))
         .and_then(|marker| {
-            if let Some(parent) = marker.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            std::fs::write(&marker, b"")?;
-            let spawned = std::env::current_exe().and_then(|exe| {
-                std::process::Command::new(exe)
+            request_sign_out(&marker, || {
+                std::process::Command::new(std::env::current_exe()?)
                     .args(app_base::start_flags::current_restart_arguments())
                     .env(
                         app_base::updater::RELAUNCH_ENV,
                         std::process::id().to_string(),
                     )
                     .spawn()
-            });
-            // Without the new process nobody would finish the sign-out, and the next manual
-            // start would remove the account unasked: take the marker back.
-            if spawned.is_err() {
-                let _ = std::fs::remove_file(&marker);
-            }
-            spawned.map(|_| ())
+                    .map(|_| ())
+            })
         });
     match result {
         Ok(()) => cx.quit(),
@@ -161,6 +152,41 @@ fn restart(state: &Entity<AppState>, cx: &mut App) {
             let text = tr("notice.generic_detail").replace("%{detail}", &error.to_string());
             state.update(cx, |state, cx| state.raise_notice(text, None, cx));
         }
+    }
+}
+
+/// Success means the current process must exit. On Windows the next launch
+/// completes a confirmed sign-out even when the automatic restart cannot run.
+fn request_sign_out(
+    marker: &Path,
+    relaunch: impl FnOnce() -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    if let Some(parent) = marker.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    #[cfg(windows)]
+    {
+        // Do not truncate a pre-existing marker or follow a link.
+        match std::fs::File::create_new(marker) {
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                if !std::fs::symlink_metadata(marker)?.is_file() {
+                    return Err(std::io::Error::other("invalid sign-out marker"));
+                }
+            }
+            Err(error) => return Err(error),
+        }
+        if relaunch().is_err() {
+            app_base::diagnostics::record("sign-out: cleanup deferred to next launch");
+        }
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        std::fs::write(marker, b"")?;
+        relaunch().inspect_err(|_| {
+            let _ = std::fs::remove_file(marker);
+        })
     }
 }
 
@@ -592,6 +618,57 @@ mod tests {
         remove(&file).unwrap();
         remove(&root.path().join("missing")).unwrap();
         assert!(!folder.exists() && !file.exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn failed_relaunch_still_cleans_both_contexts_on_next_start() {
+        use std::fs;
+        let root = tempfile::tempdir().unwrap();
+        let marker = root.path().join(super::MARKER_FILE);
+        let keep = root.path().join("unrelated");
+        fs::write(&keep, b"keep").unwrap();
+        for name in [
+            "WebView2",
+            "WebView2-personal",
+            "protected-drafts",
+            "images",
+            "images-personal",
+            "banners",
+        ] {
+            let folder = root.path().join(name);
+            fs::create_dir(&folder).unwrap();
+            fs::write(folder.join("fixture"), b"synthetic").unwrap();
+        }
+        for name in [
+            "cache.sqlite3",
+            "cache-guest.sqlite3-wal",
+            "orgs.json",
+            "account-context.json",
+        ] {
+            fs::write(root.path().join(name), b"synthetic").unwrap();
+        }
+        super::request_sign_out(&marker, || Err(std::io::ErrorKind::PermissionDenied.into()))
+            .unwrap();
+        assert!(marker.is_file());
+        crate::managed_windows::finish_pending(&marker, |folder| {
+            let errors = super::remove_account(&store::account::Account::default(), folder);
+            assert!(errors.is_empty());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+        assert_eq!(fs::read(keep).unwrap(), b"keep");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn invalid_pending_marker_never_attempts_relaunch() {
+        let root = tempfile::tempdir().unwrap();
+        let marker = root.path().join(super::MARKER_FILE);
+        std::fs::create_dir(&marker).unwrap();
+        assert!(super::request_sign_out(&marker, || panic!("unexpected relaunch")).is_err());
+        assert!(marker.is_dir());
     }
 
     #[cfg(windows)]

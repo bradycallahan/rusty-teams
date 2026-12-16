@@ -23,7 +23,7 @@ use windows::core::{BOOL, HRESULT, HSTRING, Interface, PCWSTR, PWSTR, w};
 
 use crate::embed::{EmbedEvent, EmbedSpec};
 use crate::geometry::{EmbedBounds, local_cutouts};
-use crate::host::environment_options;
+use crate::host::{environment_options, profile_matches, profile_overridden};
 use crate::host_dialog::block_app_launch;
 
 const CONTAINER_CLASS: PCWSTR = w!("RustyTeamsEmbedContainer");
@@ -172,10 +172,18 @@ impl MainEmbed {
 }
 
 fn start_environment(host: &Rc<HostInner>) {
+    if profile_overridden() {
+        environment_ready(host, None);
+        return;
+    }
     let completed = host.clone();
     let handler = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(
         move |code, environment| {
-            environment_ready(&completed, code.ok().and(environment));
+            let verified = code
+                .ok()
+                .and(environment)
+                .filter(|env| profile_matches(env, &completed.user_data_folder));
+            environment_ready(&completed, verified);
             Ok(())
         },
     ));

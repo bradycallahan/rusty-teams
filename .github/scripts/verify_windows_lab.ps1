@@ -10,3 +10,4 @@ $env:RUSTY_TEAMS_DEBUG_LOG = '1'
 & ./scripts/windows-lab/Test-Lab.ps1 -Executable $exe -ExpectedSHA256 $digest -Report $report
 & python .github/scripts/lab_evidence.py $report $digest
 if ($LASTEXITCODE -ne 0) { throw 'Invalid lab evidence.' }
+& ./.github/scripts/verify_windows_signout.ps1 -Executable $exe -ExpectedSHA256 $digest

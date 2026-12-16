@@ -10985,6 +10985,7 @@ dependencies = [
  "app-base",
  "serde_json",
  "session",
+ "tempfile",
  "tokio",
  "webview2-com",
  "windows 0.62.2",

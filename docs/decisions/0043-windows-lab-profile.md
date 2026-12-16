@@ -17,6 +17,10 @@ WebView2 primary-account SSO is disabled for sign-in and inline video. The Windo
 
 After a requested sign-out, the next regular startup removes the account data described in ADR 0029 before it opens the session. A failed directory listing, file cleanup or marker removal keeps startup blocked. Close competing processes and retry. Do not delete the marker to unblock a profile.
 
+A confirmed Windows sign-out survives a failed automatic restart. The app exits and retries cleanup at the next manual start. The hosted Windows check uses a locked synthetic file, a second start and an unrelated control file. It never enters an identity.
+
+Before opening a sign-in or embedded video controller, check the [effective WebView2 user data folder](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/user-data-folder#retrieving-the-udf-location). Decline an inherited user data folder override or an unexpected runtime path. Do not change machine policy. This checks the reported path only. It does not protect against another process running as the same user, filesystem redirection or other browser policies.
+
 ## Consequences
 
 Users may need to sign in again. Queued messages and database settings are lost at exit. ADR 0044 adds separate protection for local drafts. Confirm synthetic messages were delivered before closing. Re-syncing full history can cost memory, CPU and network traffic.
