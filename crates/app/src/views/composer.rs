@@ -291,6 +291,7 @@ pub struct Composer {
     announcement: Option<post::AnnouncementDraft>,
     audience: Option<(String, usize)>,
     active_cell: Option<(String, teams_core::Cell)>,
+    table_selection: Option<(String, table::TableLine)>,
     cell_style: Option<(String, teams_core::Cell, TypingStyle)>,
     caret_before_table: usize,
     caret_text: String,
@@ -453,6 +454,7 @@ impl Composer {
             announcement: None,
             audience: None,
             active_cell: None,
+            table_selection: None,
             cell_style: None,
             caret_before_table: 0,
             caret_text: String::new(),
@@ -481,6 +483,9 @@ impl Composer {
         cx: &mut Context<Self>,
     ) {
         cx.notify();
+        if matches!(event, InputEvent::Focus | InputEvent::Change) {
+            self.table_selection = None;
+        }
         if matches!(event, InputEvent::Change) {
             self.on_change(window, cx);
             self.update_emoji(cx);
@@ -767,6 +772,7 @@ impl Composer {
         self.toolbar_dismissed = None;
         self.pending_anchors.clear();
         self.active_cell = None;
+        self.table_selection = None;
         self.cell_style = None;
         self.table_picker = None;
         self.format_popup = None;
@@ -1246,6 +1252,14 @@ impl Composer {
         self.restore_draft_before_edit(window, cx);
     }
 
+    /// Leaves edit mode without putting the previous draft back. Used when a proposal or
+    /// revision is about to replace the composer contents.
+    pub fn abandon_edit(&mut self, cx: &mut Context<Self>) {
+        self.editing = None;
+        self.draft_before_edit = None;
+        cx.notify();
+    }
+
     fn restore_draft_before_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.draft_before_edit.take() {
             Some((outgoing, image_ids, loading)) => {
@@ -1512,7 +1526,13 @@ impl Composer {
         pictures: Vec<(String, Vec<u8>)>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
+        if self.editing.is_some() {
+            self.abandon_edit(cx);
+        }
+        // Replace leftover pictures; file chips stay so a running upload is not dropped.
+        // Pending reads stay too: `add_pending` uses the same Reading state for files.
+        self.tray.discard_images_except(&[]);
         let draft = Draft::from_markdown(text);
         self.mention_inputs.clear();
         let content =
@@ -1521,9 +1541,11 @@ impl Composer {
         self.update_emoji(cx);
         self.update_mention(cx);
         self.update_link_preview(cx);
+        let mut all_pictures = true;
         for (name, bytes) in pictures {
             let ids = self.add_pending(std::slice::from_ref(&name), cx);
             let Some(&id) = ids.first() else {
+                all_pictures = false;
                 continue;
             };
             let loaded = LoadedFile {
@@ -1533,6 +1555,7 @@ impl Composer {
             self.finish_reading(id, Ok(loaded), window, cx);
         }
         cx.notify();
+        all_pictures
     }
 
     /// Markdown in `text` arrives formatted.

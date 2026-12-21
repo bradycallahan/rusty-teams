@@ -1683,6 +1683,9 @@ conversation:
   no_posts: "V tomto kanáli zatiaľ nie sú žiadne príspevky"
 proposal:
   send_and_allow: Odoslať a povoliť na
+  pill_unreact: "odstrániť %{emoji}"
+  pill_delete: "odstrániť túto správu"
+  pill_edit: "zmeniť text na"
   duration_minutes: "%{minutes} min"
   duration_hours: "%{hours} h"
   duration_hours_minutes: "%{hours} h %{minutes} min"
@@ -1706,6 +1709,8 @@ proposal:
   request_changes_placeholder: "Čo má agent %{agent} zmeniť?"
   send_feedback: "Odoslať agentovi %{agent}"
   revision_waiting: "Čaká sa, kým agent %{agent} text prepíše: %{feedback}"
+  revision_unheard: "%{agent} nie je pripojený: %{feedback}"
+  write_myself: "Napísať sám"
 composer:
   emoji_gifs_stickers: "Emoji, GIF-y a nálepky"
   placeholder: Napíšte správu
@@ -1908,6 +1913,8 @@ composer:
   upload:
     paste_failed: "Nepodarilo sa vložiť %{name}."
   table_edit:
+    select_row: "Vybrať riadok"
+    select_column: "Vybrať stĺpec"
     insert_row_above: "Vložiť riadok nad"
     insert_row_below: "Vložiť riadok pod"
     insert_column_left: "Vložiť stĺpec vľavo"
@@ -2664,6 +2671,9 @@ agent_api:
   could_not_create: "Nepodarilo sa vytvoriť %{subject}: %{reason}"
   proposes_reply: "Agent %{agent} navrhuje odpoveď"
   proposes_reaction: "Agent %{agent} navrhuje reakciu"
+  proposes_edit: "%{agent} navrhuje úpravu"
+  proposes_delete: "%{agent} navrhuje odstrániť správu"
+  proposes_unreact: "%{agent} navrhuje odstrániť reakciu"
   headline_in: "%{title} v chate %{chat}"
   reaction_to: "%{glyph} k správe: %{excerpt}"
   not_in_contacts: "%{name} (nie je vo vašich kontaktoch)"

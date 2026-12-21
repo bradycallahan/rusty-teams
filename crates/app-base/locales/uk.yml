@@ -1683,6 +1683,9 @@ conversation:
   no_posts: "У цьому каналі ще немає дописів"
 proposal:
   send_and_allow: Надіслати й дозволити на
+  pill_unreact: "видалити %{emoji}"
+  pill_delete: "видалити це повідомлення"
+  pill_edit: "змінити текст на"
   duration_minutes: "%{minutes} хв"
   duration_hours: "%{hours} год"
   duration_hours_minutes: "%{hours} год %{minutes} хв"
@@ -1706,6 +1709,8 @@ proposal:
   request_changes_placeholder: "Що має змінити %{agent}?"
   send_feedback: "Надіслати %{agent}"
   revision_waiting: "Очікування, поки %{agent} перепише: %{feedback}"
+  revision_unheard: "%{agent} не підключений: %{feedback}"
+  write_myself: "Написати самостійно"
 composer:
   emoji_gifs_stickers: "Емодзі, GIF і стікери"
   placeholder: Введіть повідомлення
@@ -1908,6 +1913,8 @@ composer:
   upload:
     paste_failed: "Не вдалося вставити %{name}."
   table_edit:
+    select_row: "Вибрати рядок"
+    select_column: "Вибрати стовпець"
     insert_row_above: "Вставити рядок вище"
     insert_row_below: "Вставити рядок нижче"
     insert_column_left: "Вставити стовпець ліворуч"
@@ -2664,6 +2671,9 @@ agent_api:
   could_not_create: "Не вдалося створити %{subject}: %{reason}"
   proposes_reply: "%{agent} пропонує відповідь"
   proposes_reaction: "%{agent} пропонує реакцію"
+  proposes_edit: "%{agent} пропонує редагування"
+  proposes_delete: "%{agent} пропонує видалити повідомлення"
+  proposes_unreact: "%{agent} пропонує видалити реакцію"
   headline_in: "%{title} у %{chat}"
   reaction_to: "%{glyph} на: %{excerpt}"
   not_in_contacts: "%{name} (немає у ваших контактах)"

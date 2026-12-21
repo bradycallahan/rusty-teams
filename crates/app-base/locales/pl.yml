@@ -1683,6 +1683,9 @@ conversation:
   no_posts: "Brak wpisów w tym kanale"
 proposal:
   send_and_allow: Wyślij i zezwól na
+  pill_unreact: "usuń %{emoji}"
+  pill_delete: "usuń tę wiadomość"
+  pill_edit: "zmień tekst na"
   duration_minutes: "%{minutes} min"
   duration_hours: "%{hours} godz."
   duration_hours_minutes: "%{hours} godz. %{minutes} min"
@@ -1706,6 +1709,8 @@ proposal:
   request_changes_placeholder: "Co %{agent} ma zmienić?"
   send_feedback: "Wyślij do: %{agent}"
   revision_waiting: "Czekanie, aż %{agent} to przepisze: %{feedback}"
+  revision_unheard: "%{agent} nie jest połączony: %{feedback}"
+  write_myself: "Napisz samodzielnie"
 composer:
   emoji_gifs_stickers: "Emoji, GIF-y i naklejki"
   placeholder: Wpisz wiadomość
@@ -1908,6 +1913,8 @@ composer:
   upload:
     paste_failed: "Nie udało się wkleić: %{name}."
   table_edit:
+    select_row: "Zaznacz wiersz"
+    select_column: "Zaznacz kolumnę"
     insert_row_above: "Wstaw wiersz powyżej"
     insert_row_below: "Wstaw wiersz poniżej"
     insert_column_left: "Wstaw kolumnę z lewej"
@@ -2664,6 +2671,9 @@ agent_api:
   could_not_create: "Nie udało się utworzyć: %{subject}: %{reason}"
   proposes_reply: "%{agent} proponuje odpowiedź"
   proposes_reaction: "%{agent} proponuje reakcję"
+  proposes_edit: "%{agent} proponuje edycję"
+  proposes_delete: "%{agent} proponuje usunięcie wiadomości"
+  proposes_unreact: "%{agent} proponuje usunięcie reakcji"
   headline_in: "%{title} w: %{chat}"
   reaction_to: "%{glyph} na: %{excerpt}"
   not_in_contacts: "%{name} (spoza Twoich kontaktów)"

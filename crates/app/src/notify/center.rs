@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::Arc;
 #[cfg(target_os = "linux")]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -194,7 +195,7 @@ pub struct NotificationCenter {
     _proposal_observation: Option<Subscription>,
     tick_report: TickReport,
     /// Wakes this center's tick loop and no other: every app has its own.
-    waker: Waker,
+    waker: Arc<Waker>,
 }
 
 impl NotificationCenter {
@@ -209,11 +210,6 @@ impl NotificationCenter {
         let app_icon = active_appearance::current(cx).app_icon;
         let initial_presence = tray_presence_from(&app.read(cx), false);
         let (waker, mut wakes) = wake::channel();
-        // Demo sessions never claim the process socket. Registering their wakers
-        // here would also let independent UI test schedulers wake each other.
-        if !app.read(cx).mode.demo {
-            single_instance::wake_on_command(waker.clone());
-        }
         let tray = if app.read(cx).mode.demo || !settings.show_in_tray {
             None
         } else {
@@ -318,8 +314,12 @@ impl NotificationCenter {
             _appearance_observation: appearance_observation,
             _locale_observation: locale_observation,
             _agent_subscription: agent_subscription,
-            waker,
+            waker: Arc::new(waker),
         };
+        // Demos do not claim the single-instance socket or register for its commands.
+        if !center.demo_mode {
+            single_instance::wake_on_command(&center.waker);
+        }
         cx.spawn(async move |this, cx| {
             let mut delay = TICK;
             loop {
@@ -2206,7 +2206,7 @@ impl NotificationCenter {
             self.last_tray_presence = None;
         } else if self.tray.is_none() && !self.demo_mode {
             let presence = tray_presence_from(self.app.read(cx), !self.unread_mentions.is_empty());
-            self.tray = Tray::new(presence, self.app_icon.png(), self.waker.clone());
+            self.tray = Tray::new(presence, self.app_icon.png(), (*self.waker).clone());
             self.last_tray_presence = None;
         }
     }

@@ -1683,6 +1683,9 @@ conversation:
   no_posts: "In diesem Kanal gibt es noch keine Beiträge"
 proposal:
   send_and_allow: Senden und erlauben für
+  pill_unreact: "%{emoji} entfernen"
+  pill_delete: "diese Nachricht löschen"
+  pill_edit: "Text ändern in"
   duration_minutes: "%{minutes} Min."
   duration_hours: "%{hours} Std."
   duration_hours_minutes: "%{hours} Std. %{minutes} Min."
@@ -1706,6 +1709,8 @@ proposal:
   request_changes_placeholder: "Was soll %{agent} ändern?"
   send_feedback: "An %{agent} senden"
   revision_waiting: "Wartet auf neue Fassung von %{agent}: %{feedback}"
+  revision_unheard: "%{agent} ist nicht verbunden: %{feedback}"
+  write_myself: "Selbst schreiben"
 composer:
   emoji_gifs_stickers: "Emoji, GIFs und Sticker"
   placeholder: Nachricht eingeben
@@ -1912,6 +1917,8 @@ composer:
     insert_row_below: "Zeile unterhalb einfügen"
     insert_column_left: "Spalte links einfügen"
     insert_column_right: "Spalte rechts einfügen"
+    select_row: "Zeile auswählen"
+    select_column: "Spalte auswählen"
     delete_row: "Zeile löschen"
     delete_column: "Spalte löschen"
     delete_table: "Tabelle löschen"
@@ -2664,6 +2671,9 @@ agent_api:
   could_not_create: "%{subject} konnte nicht erstellt werden: %{reason}"
   proposes_reply: "%{agent} schlägt eine Antwort vor"
   proposes_reaction: "%{agent} schlägt eine Reaktion vor"
+  proposes_edit: "%{agent} schlägt eine Änderung vor"
+  proposes_delete: "%{agent} schlägt vor, eine Nachricht zu löschen"
+  proposes_unreact: "%{agent} schlägt vor, eine Reaktion zu entfernen"
   headline_in: "%{title} in %{chat}"
   reaction_to: "%{glyph} auf: %{excerpt}"
   not_in_contacts: "%{name} (nicht in Ihren Kontakten)"

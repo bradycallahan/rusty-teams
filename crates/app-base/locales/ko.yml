@@ -1683,6 +1683,9 @@ conversation:
   no_posts: "이 채널에 아직 게시물이 없습니다"
 proposal:
   send_and_allow: "보내고 허용할 기간"
+  pill_unreact: "%{emoji} 제거"
+  pill_delete: "이 메시지 삭제"
+  pill_edit: "다음 텍스트로 변경"
   duration_minutes: "%{minutes}분"
   duration_hours: "%{hours}시간"
   duration_hours_minutes: "%{hours}시간 %{minutes}분"
@@ -1706,6 +1709,8 @@ proposal:
   request_changes_placeholder: "%{agent}에 요청할 변경 내용 입력"
   send_feedback: "%{agent}에 보내기"
   revision_waiting: "%{agent}에서 다시 작성하기를 기다리는 중: %{feedback}"
+  revision_unheard: "%{agent}이(가) 연결되어 있지 않습니다: %{feedback}"
+  write_myself: "직접 작성"
 composer:
   emoji_gifs_stickers: "이모지, GIF, 스티커."
   placeholder: "메시지 입력"
@@ -1908,6 +1913,8 @@ composer:
   upload:
     paste_failed: "%{name}을(를) 붙여넣지 못했습니다."
   table_edit:
+    select_row: "행 선택"
+    select_column: "열 선택"
     insert_row_above: "위에 행 삽입"
     insert_row_below: "아래에 행 삽입"
     insert_column_left: "왼쪽에 열 삽입"
@@ -2664,6 +2671,9 @@ agent_api:
   could_not_create: "%{subject} 모임을 만들지 못했습니다: %{reason}"
   proposes_reply: "%{agent}의 회신 제안"
   proposes_reaction: "%{agent}의 반응 제안"
+  proposes_edit: "%{agent}이(가) 수정을 제안합니다"
+  proposes_delete: "%{agent}이(가) 메시지 삭제를 제안합니다"
+  proposes_unreact: "%{agent}이(가) 반응 제거를 제안합니다"
   headline_in: "%{chat}의 %{title}"
   reaction_to: "%{glyph} 반응: %{excerpt}"
   not_in_contacts: "%{name}(내 연락처에 없음)"

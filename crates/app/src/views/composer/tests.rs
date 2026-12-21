@@ -420,6 +420,48 @@ mod keys {
     }
 
     #[gpui_kit::test]
+    fn a_pasted_image_with_its_source_url_stays_an_image(cx: &mut TestAppContext) {
+        let mut typist = typist(cx);
+        typist.cx.write_to_clipboard(gpui_kit::ClipboardItem {
+            entries: vec![
+                gpui_kit::ClipboardEntry::from("https://example.test/image.png".to_owned()),
+                gpui_kit::ClipboardEntry::Image(gpui_kit::Image::from_bytes(
+                    gpui_kit::ImageFormat::Png,
+                    png_bytes(2),
+                )),
+            ],
+        });
+        typist.press("secondary-v");
+        assert_eq!(typist.value(), "\u{FFFC}");
+        assert_eq!(typist.outgoing().images.len(), 1);
+    }
+
+    #[gpui_kit::test]
+    fn a_pasted_table_with_a_source_url_and_bitmap_keeps_its_cells(cx: &mut TestAppContext) {
+        let mut typist = typist(cx);
+        crate::views::composer::upload::TEST_CLIPBOARD_HTML.with(|html| {
+            *html.borrow_mut() =
+                Some("<table><tr><td>https://example.test/image.png</td></tr></table>".to_owned());
+        });
+        typist.cx.write_to_clipboard(gpui_kit::ClipboardItem {
+            entries: vec![
+                gpui_kit::ClipboardEntry::from("https://example.test/image.png".to_owned()),
+                gpui_kit::ClipboardEntry::Image(gpui_kit::Image::from_bytes(
+                    gpui_kit::ImageFormat::Png,
+                    png_bytes(2),
+                )),
+            ],
+        });
+        typist.press("secondary-v");
+        crate::views::composer::upload::TEST_CLIPBOARD_HTML.with(|html| html.borrow_mut().take());
+
+        let outgoing = typist.outgoing();
+        assert!(outgoing.html().contains("<table"));
+        assert!(outgoing.html().contains("https://example.test/image.png"));
+        assert!(outgoing.images.is_empty());
+    }
+
+    #[gpui_kit::test]
     fn a_pasted_image_sits_at_the_cursor_and_is_sent_there(cx: &mut TestAppContext) {
         let mut typist = typist(cx);
         typist.type_text("ab");
@@ -1047,6 +1089,54 @@ mod keys {
         let items = typist.cx.update(|cx| composer.read(cx).tray.items().len());
         assert_eq!(items, 1);
         assert_eq!(typist.value(), "just text");
+    }
+
+    #[gpui_kit::test]
+    fn a_later_proposal_drops_pictures_from_the_previous_draft(cx: &mut TestAppContext) {
+        use crate::views::proposal_card::{sample_entry, sample_png};
+
+        let mut typist = typist(cx);
+        load(
+            &mut typist,
+            &sample_entry("first", &[], &[sample_png(3, 0)]),
+        );
+        assert_eq!(typist.outgoing().images.len(), 1);
+        load(&mut typist, &sample_entry("second", &[], &[]));
+        assert_eq!(typist.value(), "second");
+        assert!(typist.outgoing().images.is_empty());
+        assert_eq!(
+            typist
+                .cx
+                .update(|cx| typist.composer.read(cx).tray.items().len()),
+            0
+        );
+    }
+
+    #[gpui_kit::test]
+    fn loading_a_proposal_during_an_edit_does_not_restore_the_previous_draft(
+        cx: &mut TestAppContext,
+    ) {
+        use crate::views::proposal_card::sample_entry;
+
+        let mut typist = typist(cx);
+        let composer = typist.composer.clone();
+        typist.act(|window, cx| {
+            composer.update(cx, |composer, cx| {
+                composer.set_text("previous draft", window, cx);
+                let mut draft = composer.compose(cx);
+                draft.edit = Some(super::super::EditPreview {
+                    message_id: "m-edit".into(),
+                    excerpt: "edited message".into(),
+                    scheduled: None,
+                    post: false,
+                });
+                composer.begin_edit(draft, window, cx);
+                composer.set_text("edited message", window, cx);
+            });
+        });
+        load(&mut typist, &sample_entry("proposal text", &[], &[]));
+        assert_eq!(typist.value(), "proposal text");
+        assert!(!typist.cx.update(|cx| composer.read(cx).is_editing()));
     }
 
     #[gpui_kit::test]
@@ -2306,7 +2396,7 @@ two https://c.d"
     }
 
     #[gpui_kit::test]
-    fn select_all_highlights_a_table_like_selected_text(cx: &mut TestAppContext) {
+    fn select_all_highlights_a_table_until_a_cell_is_clicked(cx: &mut TestAppContext) {
         use gpui_kit::VisualTestContext;
 
         use super::super::table::SELECTED_TABLE_TAG;
@@ -2324,7 +2414,22 @@ two https://c.d"
         visual.simulate_keystrokes("secondary-a");
         visual.run_until_parked();
         visual.update(|window, cx| window.render_frame(cx));
-        assert!(visual.debug_bounds(SELECTED_TABLE_TAG).is_some());
+        let table = visual
+            .debug_bounds(SELECTED_TABLE_TAG)
+            .expect("selected table");
+        let cell = gpui_kit::point(table.left() + table.size.width / 4., table.center().y);
+        visual.simulate_click(cell, Default::default());
+        visual.run_until_parked();
+        visual.update(|window, cx| window.render_frame(cx));
+        assert!(
+            visual.update(|window, cx| typist.composer.read(cx).in_table(window, cx)),
+            "the cell takes focus"
+        );
+        assert!(
+            visual.update(|_, cx| typist.composer.read(cx).selection(cx).is_empty()),
+            "the draft selection collapses"
+        );
+        assert!(visual.debug_bounds(SELECTED_TABLE_TAG).is_none());
     }
 
     #[gpui_kit::test]
@@ -2356,6 +2461,158 @@ two https://c.d"
              <tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr>\
              </tbody></table></figure>"
         );
+    }
+
+    #[gpui_kit::test]
+    fn a_pasted_table_row_can_be_deleted_from_the_compact_composer(cx: &mut TestAppContext) {
+        use gpui_kit::VisualTestContext;
+
+        let mut typist = typist(cx);
+        typist
+            .cx
+            .write_to_clipboard(gpui_kit::ClipboardItem::new_string(
+                "Name\nKeep\nRemove".to_owned(),
+            ));
+        crate::views::composer::upload::TEST_CLIPBOARD_HTML.with(|html| {
+            *html.borrow_mut() = Some(
+                "<table><tr><th>Name</th></tr><tr><td>Keep</td></tr><tr><td>Remove</td></tr></table>"
+                    .to_owned(),
+            );
+        });
+        typist.press("secondary-v");
+        crate::views::composer::upload::TEST_CLIPBOARD_HTML.with(|html| html.borrow_mut().take());
+        let composer = typist.composer.clone();
+        typist.act(|window, cx| {
+            composer.update(cx, |composer, cx| {
+                composer.focus_table_line(0, true, window, cx)
+            });
+        });
+        assert!(!format_bar_open(&mut typist));
+        let mut visual = VisualTestContext::from_window(typist.handle, typist.cx);
+        visual.update(|window, cx| window.render_frame(cx));
+        let button = visual
+            .debug_bounds("composer/table-remove")
+            .expect("Remove control");
+        visual.simulate_click(button.center(), Default::default());
+        visual.update(|window, cx| window.render_frame(cx));
+        let row = visual
+            .debug_bounds("composer/table-menu-DeleteRow")
+            .expect("Delete row action");
+        visual.simulate_click(row.center(), Default::default());
+        let html = visual.update(|_, cx| composer.read(cx).outgoing(cx).unwrap().html().to_owned());
+        assert!(html.contains("<td>Keep</td>"), "{html}");
+        assert!(!html.contains("<td>Remove</td>"), "{html}");
+    }
+
+    #[gpui_kit::test]
+    fn a_whole_table_row_and_column_can_be_selected_and_copied(cx: &mut TestAppContext) {
+        use super::super::table::{SelectTableLine, TableLine};
+        use gpui_kit::VisualTestContext;
+
+        let mut typist = typist(cx);
+        insert_table(&mut typist, 2, 2);
+        typist.type_text("A");
+        typist.press("tab");
+        typist.type_text("B");
+        typist.press("tab");
+        typist.type_text("C");
+        typist.press("tab");
+        typist.type_text("D");
+        let composer = typist.composer.clone();
+
+        let mut visual = VisualTestContext::from_window(typist.handle, typist.cx);
+        visual.update(|window, cx| {
+            let (id, cell) = composer
+                .read(cx)
+                .focused_cell(window, cx)
+                .expect("focused cell");
+            let action = SelectTableLine::new(id, cell, TableLine::Row(cell.row));
+            window.dispatch_action(Box::new(action), cx);
+        });
+        visual.run_until_parked();
+        visual.update(|window, cx| window.render_frame(cx));
+        assert!(
+            visual
+                .debug_bounds("composer/table-selected-cell-1-0")
+                .is_some()
+        );
+        assert!(
+            visual
+                .debug_bounds("composer/table-selected-cell-1-1")
+                .is_some()
+        );
+        assert!(
+            visual
+                .debug_bounds("composer/table-selected-cell-0-1")
+                .is_none()
+        );
+        visual.simulate_keystrokes("secondary-c");
+        assert_eq!(
+            visual
+                .read_from_clipboard()
+                .and_then(|item| item.text())
+                .as_deref(),
+            Some("C\tD")
+        );
+
+        visual.update(|window, cx| {
+            let (id, cell) = composer
+                .read(cx)
+                .focused_cell(window, cx)
+                .expect("focused cell");
+            let action = SelectTableLine::new(id, cell, TableLine::Column(cell.column));
+            window.dispatch_action(Box::new(action), cx);
+        });
+        visual.run_until_parked();
+        visual.update(|window, cx| window.render_frame(cx));
+        assert!(
+            visual
+                .debug_bounds("composer/table-selected-cell-0-1")
+                .is_some()
+        );
+        assert!(
+            visual
+                .debug_bounds("composer/table-selected-cell-1-1")
+                .is_some()
+        );
+        assert!(
+            visual
+                .debug_bounds("composer/table-selected-cell-1-0")
+                .is_none()
+        );
+        visual.simulate_keystrokes("secondary-c");
+        assert_eq!(
+            visual
+                .read_from_clipboard()
+                .and_then(|item| item.text())
+                .as_deref(),
+            Some("B\nD")
+        );
+        visual.simulate_keystrokes("secondary-a");
+        visual.update(|window, cx| window.render_frame(cx));
+        assert!(
+            visual
+                .debug_bounds("composer/table-selected-cell-0-1")
+                .is_none()
+        );
+        visual.simulate_keystrokes("delete");
+        let cells = visual.update(|_, cx| composer.read(cx).draft.table(0).unwrap().rows.clone());
+        assert_eq!(cells, [["A", "B"], ["C", ""]]);
+
+        visual.update(|window, cx| {
+            let (id, cell) = composer.read(cx).focused_cell(window, cx).unwrap();
+            window.dispatch_action(
+                Box::new(SelectTableLine::new(
+                    id,
+                    cell,
+                    TableLine::Column(cell.column),
+                )),
+                cx,
+            );
+        });
+        visual.simulate_keystrokes("delete");
+        let cells = visual.update(|_, cx| composer.read(cx).draft.table(0).unwrap().rows.clone());
+        assert_eq!(cells, [["A", ""], ["C", ""]]);
     }
 
     #[gpui_kit::test]
