@@ -1017,6 +1017,7 @@ pub(crate) struct PrepaintStateIndex {
     dispatch_tree_index: usize,
     accessed_element_states_index: usize,
     line_layout_index: LineLayoutIndex,
+    a11y_nodes_index: usize,
 }
 
 #[derive(Clone, Default)]
@@ -3551,8 +3552,11 @@ impl Window {
         self.tooltip_bounds.take();
 
         self.a11y.sync_active_flag();
-        if self.a11y.is_active() {
-            self.a11y.begin_frame();
+        if !self.a11y.is_active() {
+            self.a11y.skip_frame();
+        } else if self.a11y.begin_frame() {
+            // Views cached while no tree was built have no nodes to copy.
+            self.refreshing = true;
         }
 
         let _inspector_width: Pixels = rems(30.0).to_pixels(self.rem_size());
@@ -3856,10 +3860,15 @@ impl Window {
             dispatch_tree_index: self.next_frame.dispatch_tree.len(),
             accessed_element_states_index: self.next_frame.accessed_element_states.len(),
             line_layout_index: self.text_system.layout_index(),
+            a11y_nodes_index: self.a11y.node_count(),
         }
     }
 
     pub(crate) fn reuse_prepaint(&mut self, range: Range<PrepaintStateIndex>) {
+        if self.a11y.is_active() {
+            let nodes = range.start.a11y_nodes_index..range.end.a11y_nodes_index;
+            self.a11y.reuse_nodes(nodes, self.focus);
+        }
         self.next_frame.hitboxes.extend(
             self.rendered_frame.hitboxes[range.start.hitboxes_index..range.end.hitboxes_index]
                 .iter()
@@ -4117,6 +4126,7 @@ impl Window {
                 .accessed_element_states
                 .truncate(index.accessed_element_states_index);
             self.text_system.truncate_layouts(index.line_layout_index);
+            self.a11y.truncate_nodes(index.a11y_nodes_index);
         }
         result
     }
@@ -5674,7 +5684,7 @@ impl Window {
         if !self.touch_prediction_enabled {
             event.predicted_position = None;
         }
-        // Touch samples, deadlines and animation frames need the same clock.
+        // Use the same clock as the executor's timers and simulated frames.
         let now = cx.background_executor().now();
         let recognized_gestures = self.touch_gestures.handle_event_at(&event, now);
         if event.phase == crate::TouchPhase::Started
@@ -5683,7 +5693,7 @@ impl Window {
             self.dispatch_recognized_touch_gesture(touch_drag, cx);
         }
         if event.phase == crate::TouchPhase::Started
-            && self.touch_gestures.pending_long_press().is_some()
+            && self.touch_gestures.pending_long_press(now).is_some()
         {
             self.long_press_capture = None;
         }
@@ -5694,7 +5704,7 @@ impl Window {
         }
         if event.phase == crate::TouchPhase::Started {
             self.schedule_long_press_timer(cx);
-        } else if self.touch_gestures.pending_long_press().is_none() {
+        } else if self.touch_gestures.pending_long_press(now).is_none() {
             self.long_press_timer.take();
         }
         // The platform's touch-release handler may inspect the input handler
@@ -5765,10 +5775,10 @@ impl Window {
 
     fn schedule_long_press_timer(&mut self, cx: &mut App) {
         self.long_press_timer.take();
-        let Some((touch_id, deadline)) = self.touch_gestures.pending_long_press() else {
+        let now = cx.background_executor().now();
+        let Some((touch_id, duration)) = self.touch_gestures.pending_long_press(now) else {
             return;
         };
-        let duration = deadline.saturating_duration_since(cx.background_executor().now());
         self.long_press_timer = Some(self.spawn(cx, async move |cx| {
             cx.background_executor.timer(duration).await;
             cx.update(move |window, cx| {
@@ -6871,6 +6881,12 @@ impl Window {
     /// See the [accessibility guide](crate::_accessibility) for an overview.
     pub fn is_a11y_active(&self) -> bool {
         self.a11y.is_active()
+    }
+
+    /// Acts as if an assistive technology connected, so tests can read the tree.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn activate_a11y_for_test(&self) {
+        self.a11y.activate_for_test();
     }
 
     /// Debug representation of the last frame's accessibility information.

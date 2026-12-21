@@ -14,7 +14,7 @@
 
 [Install](#install) · [Features](#features) · [How it works](#how-it-works) · [Roadmap](ROADMAP.md) · [Discord](https://discord.gg/SPQQp3DCH)
 
-https://github.com/user-attachments/assets/64a73c8e-b39c-4b4b-9c9c-74acef432cda
+<a href="https://youtu.be/TbThfI_MqEI"><img src="site/assets/img/promo-youtube.jpg" alt="Rusty Teams product tour on YouTube" width="800"></a>
 
 </div>
 
@@ -23,13 +23,13 @@ https://github.com/user-attachments/assets/64a73c8e-b39c-4b4b-9c9c-74acef432cda
 
 ## Install
 
-This development branch has no approved Windows installer. Use synthetic data in an isolated lab. The original project's binaries do not include these changes.
+This development branch has no approved Windows installer. Its GitHub workflows are limited to read-only checks. Publishing, maintenance bots and write-enabled workflows are excluded from this branch. Use synthetic data in an isolated lab. The original project's binaries do not include these changes.
 
 The Windows desktop app uses a separate `RustyTeamsLab` profile. It skips legacy migration, self-updates, desktop MCP and agent startup, app-native dumps and third-party calendar connections. Local support export remains available. Review it privately. Call reports require opt-in.
 
-**On Windows, the home and guest chat databases are always in memory.** Local database settings and queued messages disappear on exit. After identity sync, the Windows app saves draft text and pasted images separately using [per-user DPAPI](docs/decisions/0044-windows-drafts.md). These drafts can survive a restart until cleared, sent or removed during sign-out. Demo drafts stay in memory. The app still uses a web session. Browser profiles, image files, crash logs, downloads, OS paging and pre-existing files are outside this control. Never use a production identity for evaluation.
+**On Windows, the home and guest chat databases are always in memory.** Local database settings and queued messages disappear on exit. After identity sync, the Windows app saves draft text and pasted images separately using [per-user DPAPI](docs/decisions/0057-windows-drafts.md). These drafts can survive a restart until cleared, sent or removed during sign-out. Demo drafts stay in memory. The app still uses a web session. Browser profiles, image files, crash logs, downloads, OS paging and pre-existing files are outside this control. Never use a production identity for evaluation.
 
-Windows disables the WebView2 primary-account SSO option and leaves the MSAL key cookie lifetime alone. Existing browser cookies may still sign you in. Profile cleanup failures block startup until a retry succeeds. See [Windows lab behavior](docs/decisions/0043-windows-lab-profile.md).
+Windows disables the WebView2 primary-account SSO option and leaves the MSAL key cookie lifetime alone. Existing browser cookies may still sign you in. Profile cleanup failures block startup until a retry succeeds. See [Windows lab behavior](docs/decisions/0056-windows-lab-profile.md).
 
 On a disposable, unjoined Windows VM, disconnect its network and run the following in non-elevated PowerShell 7.2+ from the checkout. Supply the SHA-256 recorded on your build machine. Use only a lab build from this branch. The report path must be new.
 
@@ -45,7 +45,8 @@ Linux and macOS retain disk storage by default. For session-only SQLite there, u
 
 ## Features
 
-**Chats and channels**
+<details>
+<summary><b>Chats and channels</b></summary>
 
 - Pin order, chat folders, hidden teams, Muted and Meeting chats sections
 - Channel posts as in Teams: one card per post, latest replies, inline reply, posts with a subject
@@ -54,7 +55,10 @@ Linux and macOS retain disk storage by default. For session-only SQLite there, u
 - Activity feed for messages, @mentions and reactions
 - Offline full-text search, `Ctrl+K` switcher
 
-**Messages and composer**
+</details>
+
+<details>
+<summary><b>Messages and composer</b></summary>
 
 - Send, edit, delete, react, quote-reply, forward, save, pin, @mentions
 - Images, files, link previews, GIFs, stickers, Adaptive Cards
@@ -62,7 +66,12 @@ Linux and macOS retain disk storage by default. For session-only SQLite there, u
 - Scheduled send (`Ctrl+Shift+Enter`), draft recovery (see the Windows exception above)
 - Teams keyboard shortcuts, `Ctrl+.` lists them all
 
-**Calls and meetings**
+</details>
+
+<details>
+<summary><b>Calls and meetings</b> <i>(still unstable)</i></summary>
+
+Expect dropped audio or video, failed joins and crashes. For an important call, keep Teams web or the official app at hand.
 
 - 1:1 and group calls, incoming call toast, missed calls in Activity
 - Join meetings from their chat: lobby, roster, speaking indicator
@@ -70,22 +79,33 @@ Linux and macOS retain disk storage by default. For session-only SQLite there, u
 - Organizer controls: admit, mute, pin, spotlight, remove
 - Mini window while you read other chats
 
-**Calendar**
+</details>
+
+<details>
+<summary><b>Calendar</b></summary>
 
 - Outlook calendar, with optional Google Calendar integration on Linux and macOS
 
-**Agents (MCP) on Linux and macOS**
+</details>
+
+<details>
+<summary><b>Agents (MCP) on Linux and macOS</b></summary>
 
 - Local MCP server, off by default (Settings > MCP)
 - Agents read the chats you allow and propose replies or reactions. Check write permissions and review settings before enabling access.
 - One-click setup for Claude Code, Codex CLI, Copilot CLI, VS Code and Cursor
 - Hand a message to a coding-agent CLI from the message toolbar
 
-**App**
+</details>
+
+<details>
+<summary><b>App</b></summary>
 
 - Externally managed updates on Windows, opt-in updates on Linux
 - Guest orgs: switch between your home and guest tenants, with unread counts
 - Single instance, tray icon
+
+</details>
 
 Settings > Devices lets you opt into pseudonymized call reports. The app retains the newest 30 in `call-reports`.
 
@@ -93,7 +113,8 @@ Settings > Devices lets you opt into pseudonymized call reports. The app retains
 
 | | Windows | Linux | macOS |
 |---|---|---|---|
-| Download | `.exe` (x64, ARM64) | `.tar.gz`, AppImage, deb, rpm, Arch package, Flatpak | `.app` (Apple Silicon, macOS 14+) |
+| Supported | x64 and ARM64 | x86_64 on Wayland | macOS 14+ on Apple Silicon only (no Intel builds) |
+| Download | `.exe` | `.tar.gz`, AppImage, deb, rpm, Arch package, Flatpak | `.app` |
 | Sign-in | Embedded WebView2 | Your browser, headless | Your browser, headless |
 | Tray | Yes | StatusNotifierItem | Menu bar |
 | Updates | External package management only | Asks, when installed under `~/.local`. Flatpak does not check | Opens the release page |
@@ -105,12 +126,15 @@ Settings > Devices lets you opt into pseudonymized call reports. The app retains
 - Settings > General > Teams session browser picks another one.
 - The browser runs headless with its own profile and only shows a window when Teams asks you to sign in.
 - `--endpoint` connects to a Chrome you started yourself.
+- On macOS, if clicking Chrome in the Dock opens no window after Rusty Teams starts, quit both apps and run `open --env TEAMS_CHROME_FIRST=1 -a "Rusty Teams"`. For that run, Rusty Teams starts Google Chrome hidden before its own headless Chrome if Chrome is closed. This can restore personal tabs. The two profiles stay separate.
+- On macOS, the Firefox Dock icon can activate the headless Teams session without opening a window. Run `open -n -a Firefox` to open your regular Firefox window, or pick a different Teams session browser under Settings > General.
 
 </details>
 
 <details>
 <summary><b>Linux details</b></summary>
 
+- **X11:** best-effort fallback only, not a supported Linux session. Before working on an X11-only fix, check the [X11 contribution policy](CONTRIBUTING.md#linux-x11).
 - **Install:** on first start the app offers to install itself to `~/.local/share/rusty-teams/teams` and add a menu entry. Settings > General can install, replace or remove it. A deb, rpm, Flatpak, Nix or AppImage install brings its own menu entry, so the app neither offers nor shows the install there; a copy installed before can still be removed.
 - **Tray:** any StatusNotifierItem host, also from the Flatpak: KDE Plasma natively, GNOME with the AppIndicator extension, a Quickshell bar on Hyprland.
 - **Window id:** `rusty-teams`, for window manager rules.
@@ -134,25 +158,37 @@ Release builds include an OAuth client. To use your own, paste its client ID and
 
 Rusty Teams signs you in through a hidden Teams web page and borrows that page's tokens for its API calls.
 
-```
-+--------------------------- Rusty Teams (Rust) ---------------------------+
-|  app        window: sidebar, conversation, composer, calls               |
-|  app-state  session that window reads and writes                         |
-|  core       sync engine and the draft model                              |
-|  store      SQLite cache and search                                      |
-|  calling    signaling and libwebrtc                                      |
-|  graph      Microsoft Graph                                              |
-|  chatsvc    realtime, pins, folders, receipts                            |
-|  session    requests inside the Teams page                               |
-|  mcp        local MCP server                                             |
-+------------------------------------|-------------------------------------+
-                                     | DevTools protocol (CDP)
-+------------------------------------v-------------------------------------+
-|  Hidden browser page on teams.cloud.microsoft, own profile               |
-|  webview: WebView2 (Windows)   or   browser: Chrome with a debug port    |
-+------------------------------------|-------------------------------------+
-                                     | HTTPS with the page's own MSAL tokens
-               Graph  |  chat service (ic3)  |  presence  |  Trouter socket
+It never sees your password: the Microsoft session stays in the sign-in browser profile, and Google Calendar refresh tokens go to the OS keyring. The app starts from a local cache, then syncs live over the Teams realtime socket.
+
+```text
+┌─ Rusty Teams (Rust) ─────────────────────────────────────────────┐
+│                                                                  │
+│  app        window: sidebar, conversation, composer, calls       │
+│  app-state  session that the window reads and writes             │
+│  core       sync engine and the draft model                      │
+│  store      SQLite cache and search                              │
+│  calling    signaling and libwebrtc                              │
+│  graph      Microsoft Graph                                      │
+│  chatsvc    realtime, pins, folders, receipts                    │
+│  session    requests inside the Teams page                       │
+│  mcp        local MCP server                                     │
+│                                                                  │
+└─────────────────────────────────┬────────────────────────────────┘
+                                  │
+                                  │  DevTools protocol (CDP)
+                                  ▼
+┌─ Hidden browser page on teams.cloud.microsoft, own profile ──────┐
+│                                                                  │
+│  Windows        embedded WebView2 (crate webview)                │
+│  Linux, macOS   your browser, headless, over a pipe (browser)    │
+│                                                                  │
+└─────────────────────────────────┬────────────────────────────────┘
+                                  │
+                                  │  HTTPS, sent from Rust with the page's MSAL tokens
+                                  ▼
+┌───────┐  ┌────────────────────┐  ┌──────────┐  ┌────────────────┐
+│ Graph │  │ Chat service (ic3) │  │ Presence │  │ Trouter socket │
+└───────┘  └────────────────────┘  └──────────┘  └────────────────┘
 ```
 
 <details>
@@ -225,18 +261,43 @@ sudo apt install clang mold sccache pkg-config libclang-dev libglib2.0-dev libfo
   libwayland-dev libpipewire-0.3-dev
 ```
 
+Building a macOS `.app` requires the Xcode Command Line Tools and [rustup](https://rustup.rs/). The build script uses `rustup` to add the Rust target for the selected Mac architecture.
+
 | Task | Command |
 |---|---|
 | Tests | `cargo test` |
 | Windows cross-build from WSL or Linux, outside the verified CI staging path | `scripts/build-windows.sh crates/app teams` |
-| macOS `.app` for Apple Silicon (Xcode CLT only) | `scripts/build-macos.sh crates/app teams` |
-| macOS `.app` for Intel Macs (Xcode CLT only) | `MACOS_TARGET=x86_64-apple-darwin scripts/build-macos.sh crates/app teams` |
+| macOS `.app` for Apple Silicon | `scripts/build-macos.sh crates/app teams` |
+| macOS `.app` for Intel Macs (unsupported source build) | `MACOS_TARGET=x86_64-apple-darwin scripts/build-macos.sh crates/app teams` |
 | Linux packages in `dist/release` (deb and rpm need [nfpm](https://nfpm.goreleaser.com)) | `packaging/linux/package.sh` |
 | Against Chrome on a debug port | `cargo run -p app -- --endpoint http://127.0.0.1:9222` |
+| Sign-in Chrome with its debug port, for `scripts/*.mjs` (any program on the computer can then drive the session) | `TEAMS_DEBUG_PORT=1 cargo run -p app` |
 
 </details>
 
-Contributing: see [CONTRIBUTING.md](CONTRIBUTING.md). [AGENTS.md](AGENTS.md) maps each area to its files.
+## Contributors
+
+Want to help? Start with [CONTRIBUTING.md](CONTRIBUTING.md). [AGENTS.md](AGENTS.md) maps each area to its files.
+
+### Maintainers
+
+<a href="https://github.com/danieldaeschle">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="site/assets/img/maintainers-danieldaeschle-dark.svg">
+    <img src="site/assets/img/maintainers-danieldaeschle-light.svg" width="200" alt="Daniel Däschle, creator and maintainer">
+  </picture>
+</a><a href="https://github.com/d0dg3r">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="site/assets/img/maintainers-d0dg3r-dark.svg">
+    <img src="site/assets/img/maintainers-d0dg3r-light.svg" width="200" alt="Joe Mild, maintainer">
+  </picture>
+</a>
+
+### Everyone who contributed
+
+<a href="https://github.com/danieldaeschle/rusty-teams/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=danieldaeschle/rusty-teams" alt="Contributors to Rusty Teams">
+</a>
 
 ## License
 

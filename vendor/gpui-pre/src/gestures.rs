@@ -479,7 +479,7 @@ const VELOCITY_MAX_SAMPLES: usize = 20;
 /// [`TouchEvent`] stream for one touch at a time and resolves it into either
 /// a tap or a pan, following the competition model described in the module
 /// docs. Pans continue into post-release momentum when the touch lifts at
-/// speed; the window drives that phase through [`Self::tick_momentum_at`].
+/// speed; the window drives that phase through [`Self::tick_momentum`].
 ///
 /// Taps are currently surfaced as synthesized mouse presses rather than
 /// [`ClickEvent::Touch`](crate::ClickEvent), which keeps every existing
@@ -582,7 +582,10 @@ impl TouchGestureRecognizer {
     }
 
     #[cfg(test)]
-    fn handle_event(&mut self, event: &TouchEvent) -> SmallVec<[RecognizedTouchGesture; 2]> {
+    fn handle_event(
+        &mut self,
+        event: &TouchEvent,
+    ) -> SmallVec<[RecognizedTouchGesture; 2]> {
         self.handle_event_at(event, Instant::now())
     }
 
@@ -873,7 +876,7 @@ impl TouchGestureRecognizer {
         recognized
     }
 
-    pub(crate) fn pending_long_press(&self) -> Option<(TouchId, Instant)> {
+    pub(crate) fn pending_long_press(&self, now: Instant) -> Option<(TouchId, Duration)> {
         let TouchGestureState::Pending {
             touch,
             deadline,
@@ -883,7 +886,7 @@ impl TouchGestureRecognizer {
         else {
             return None;
         };
-        Some((touch.id, *deadline))
+        Some((touch.id, deadline.saturating_duration_since(now)))
     }
 
     pub(crate) fn offer_long_press(&mut self, id: TouchId) -> Option<RecognizedTouchGesture> {
