@@ -166,14 +166,15 @@ jobs:
       - name: Tests
         run: cargo test --locked --no-fail-fast --config "patch.crates-io.gpui-pre-windows.path=\"$GPUI_PRE_WINDOWS_PATCHED\""
 
+      # Support a manual repeat on the lab branch, with the same checks as a push.
       # Collect independent lab evidence even if a test fails. Failures still fail the job.
       - name: Link the Windows desktop client without publishing
         id: desktop_build
-        if: success() || (!cancelled() && github.ref == 'refs/heads/hardening/windows-managed' && github.event_name == 'push' && steps.windows_setup.outcome == 'success')
+        if: success() || (!cancelled() && github.ref == 'refs/heads/hardening/windows-managed' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.windows_setup.outcome == 'success')
         run: cargo build --locked -p app --config "patch.crates-io.gpui-pre-windows.path=\"$GPUI_PRE_WINDOWS_PATCHED\""
 
       - name: Verify lab signature status and sample demo sockets
-        if: (!cancelled()) && steps.desktop_build.outcome == 'success' && github.ref == 'refs/heads/hardening/windows-managed' && github.event_name == 'push'
+        if: (!cancelled()) && steps.desktop_build.outcome == 'success' && github.ref == 'refs/heads/hardening/windows-managed' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         shell: pwsh
         timeout-minutes: 3
         env:
