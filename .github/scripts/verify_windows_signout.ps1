@@ -22,7 +22,8 @@ $marker = Join-Path $data 'sign-out-pending'
 $control = Join-Path $data 'untouched.fixture'
 $files = @('WebView2\Default\fixture', 'WebView2-personal\Default\fixture',
            'protected-drafts\fixture', 'images\fixture', 'images-personal\fixture',
-           'banners\fixture', 'cache-guest.sqlite3-wal', 'orgs.json', 'account-context.json')
+           'banners\fixture', 'opened-pictures\fixture', 'os-sso-refused',
+           'cache-guest.sqlite3-wal', 'orgs.json', 'account-context.json')
 foreach ($file in $files) {
     $path = Join-Path $data $file
     [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
