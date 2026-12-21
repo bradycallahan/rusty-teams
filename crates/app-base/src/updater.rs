@@ -417,7 +417,9 @@ mod tests {
         assert!(updates_disabled());
         assert!(!self_update_allowed());
         assert!(!check(&paths));
-        assert!(install_and_relaunch(&paths).is_err());
+        assert!(install_and_relaunch(&paths, None).is_err());
+        let link = "https://teams.microsoft.com/l/message/test";
+        assert!(install_and_relaunch(&paths, Some(link)).is_err());
         assert_eq!(fs::read(&paths.exe).unwrap(), b"old");
         assert_eq!(fs::read(&paths.update_exe).unwrap(), b"new");
         assert!(!paths.old_exe.exists());
