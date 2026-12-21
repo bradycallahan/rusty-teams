@@ -12,7 +12,7 @@ use mcp::{
 };
 use rmcp::model::{
     CallToolRequestParams, CallToolResult, ClientConfig, ClientRequest, CustomRequest, ErrorCode,
-    ProtocolVersion, ReadResourceRequestParams, ServerResult,
+    GetSkillRequestParams, ProtocolVersion, ReadResourceRequestParams,
 };
 use rmcp::service::RunningService;
 use rmcp::transport::StreamableHttpClientTransport;
@@ -527,20 +527,11 @@ async fn serves_skills_over_the_skills_extension_and_resources() {
         Some(&serde_json::Map::new())
     );
 
-    let listed = client
-        .send_request(ClientRequest::CustomRequest(CustomRequest::new(
-            "skills/list",
-            Some(json!({})),
-        )))
-        .await
-        .unwrap();
-    let ServerResult::CustomResult(listed) = listed else {
-        panic!("expected custom result");
-    };
-    assert!(listed.0.get("resultType").is_none());
-    assert!(listed.0.get("ttlMs").is_none());
-    assert!(listed.0.get("cacheScope").is_none());
-    let skills = listed.0["skills"].as_array().unwrap();
+    let listed = serde_json::to_value(client.list_skills(None).await.unwrap()).unwrap();
+    assert!(listed.get("resultType").is_none());
+    assert!(listed.get("ttlMs").is_none());
+    assert!(listed.get("cacheScope").is_none());
+    let skills = listed["skills"].as_array().unwrap();
     let names: Vec<&str> = skills
         .iter()
         .map(|skill| skill["frontmatter"]["name"].as_str().unwrap())
@@ -554,25 +545,17 @@ async fn serves_skills_over_the_skills_extension_and_resources() {
     let size = first["resources"][0]["size"].as_u64().unwrap();
 
     let got = client
-        .send_request(ClientRequest::CustomRequest(CustomRequest::new(
-            "skills/get",
-            Some(json!({"uri": uri})),
-        )))
+        .get_skill(GetSkillRequestParams::new(uri))
         .await
         .unwrap();
-    let ServerResult::CustomResult(got) = got else {
-        panic!("expected custom result");
-    };
-    assert!(got.0.get("resultType").is_none());
-    assert!(got.0.get("ttlMs").is_none());
-    assert!(got.0.get("cacheScope").is_none());
-    assert_eq!(got.0["skill"]["uri"], uri);
+    let got = serde_json::to_value(got).unwrap();
+    assert!(got.get("resultType").is_none());
+    assert!(got.get("ttlMs").is_none());
+    assert!(got.get("cacheScope").is_none());
+    assert_eq!(got["skill"]["uri"], uri);
 
     let unknown = client
-        .send_request(ClientRequest::CustomRequest(CustomRequest::new(
-            "skills/get",
-            Some(json!({"uri": "skill://missing/SKILL.md"})),
-        )))
+        .get_skill(GetSkillRequestParams::new("skill://missing/SKILL.md"))
         .await
         .unwrap_err();
     let rmcp::ServiceError::McpError(error) = unknown else {
@@ -675,33 +658,19 @@ async fn skills_extension_is_declared_in_discover_with_cacheable_results() {
         Some(&serde_json::Map::new())
     );
 
-    let listed = client
-        .send_request(ClientRequest::CustomRequest(CustomRequest::new(
-            "skills/list",
-            Some(json!({})),
-        )))
-        .await
-        .unwrap();
-    let ServerResult::CustomResult(listed) = listed else {
-        panic!("expected custom result");
-    };
-    assert_eq!(listed.0["resultType"], "complete");
-    assert_eq!(listed.0["ttlMs"], 300_000);
-    assert_eq!(listed.0["cacheScope"], "public");
+    let listed = serde_json::to_value(client.list_skills(None).await.unwrap()).unwrap();
+    assert_eq!(listed["resultType"], "complete");
+    assert_eq!(listed["ttlMs"], 300_000);
+    assert_eq!(listed["cacheScope"], "public");
 
     let got = client
-        .send_request(ClientRequest::CustomRequest(CustomRequest::new(
-            "skills/get",
-            Some(json!({"uri": "skill://teams-catch-up/SKILL.md"})),
-        )))
+        .get_skill(GetSkillRequestParams::new("skill://teams-catch-up/SKILL.md"))
         .await
         .unwrap();
-    let ServerResult::CustomResult(got) = got else {
-        panic!("expected custom result");
-    };
-    assert_eq!(got.0["resultType"], "complete");
-    assert_eq!(got.0["ttlMs"], 300_000);
-    assert_eq!(got.0["cacheScope"], "public");
+    let got = serde_json::to_value(got).unwrap();
+    assert_eq!(got["resultType"], "complete");
+    assert_eq!(got["ttlMs"], 300_000);
+    assert_eq!(got["cacheScope"], "public");
 
     let resources = client.list_resources(None).await.unwrap();
     assert_eq!(resources.ttl_ms, Some(300_000));

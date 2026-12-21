@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -11,7 +11,8 @@ use rmcp::handler::server::tool::ToolCallContext;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, CustomRequest,
-    CustomResult, ErrorData, Implementation, ListResourcesResult, PaginatedRequestParams,
+    CustomResult, ErrorData, GetSkillRequestParams, GetSkillResult, Implementation,
+    ListResourcesResult, ListSkillsResult, PaginatedRequestParams,
     ProgressNotificationParam, ReadResourceRequestParams, ReadResourceResponse, RequestMetaObject,
     ServerCapabilities, ServerConfig,
 };
@@ -1543,16 +1544,11 @@ In a session rusty-teams started, use schedule_wakeup to come back later instead
 #[tool_handler(router = self.tool_router)]
 impl ServerHandler for TeamsTools {
     fn get_info(&self) -> ServerConfig {
-        let mut extensions = BTreeMap::new();
-        extensions.insert(
-            crate::skills::SKILLS_EXTENSION.to_owned(),
-            crate::skills::extension_capability(),
-        );
-        let mut capabilities = ServerCapabilities::builder()
+        let capabilities = ServerCapabilities::builder()
             .enable_tools()
             .enable_resources()
+            .enable_skills()
             .build();
-        capabilities.extensions = Some(extensions);
         ServerConfig::new(capabilities)
             .with_server_info(Implementation::new(
                 "rusty-teams",
@@ -1561,12 +1557,38 @@ impl ServerHandler for TeamsTools {
             .with_instructions(INSTRUCTIONS)
     }
 
+    async fn list_skills(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<ListSkillsResult, ErrorData> {
+        Ok(crate::skills::list_result(supports_cache_hints(&context)))
+    }
+
+    async fn get_skill(
+        &self,
+        request: GetSkillRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<GetSkillResult, ErrorData> {
+        crate::skills::get_result(&request.uri, supports_cache_hints(&context))
+    }
+
     async fn on_custom_request(
         &self,
         request: CustomRequest,
-        context: RequestContext<RoleServer>,
+        _context: RequestContext<RoleServer>,
     ) -> Result<CustomResult, ErrorData> {
-        crate::skills::handle_custom(&request, supports_cache_hints(&context))
+        // Malformed requests can fall through to rmcp's untyped request variant.
+        match request.method.as_str() {
+            "skills/get" | "skills/list" => {
+                Err(ErrorData::invalid_params("invalid skill parameters", None))
+            }
+            method => Err(ErrorData::new(
+                rmcp::model::ErrorCode::METHOD_NOT_FOUND,
+                method.to_owned(),
+                None,
+            )),
+        }
     }
 
     async fn list_resources(

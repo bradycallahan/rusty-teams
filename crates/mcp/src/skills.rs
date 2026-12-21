@@ -3,16 +3,13 @@
 use std::sync::LazyLock;
 
 use rmcp::model::{
-    CacheScope, CustomRequest, CustomResult, ErrorCode, ErrorData, ListResourcesResult,
-    ReadResourceResponse, ReadResourceResult, Resource, ResourceContents,
+    CacheScope, ErrorData, GetSkillResult, ListResourcesResult, ListSkillsResult,
+    ReadResourceResponse, ReadResourceResult, Resource, ResourceContents, SkillFrontmatter,
+    SkillResource, SkillResources,
 };
-use serde::Deserialize;
-use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
-pub const SKILLS_EXTENSION: &str = "io.modelcontextprotocol/skills";
 const TTL_MS: u64 = 300_000;
-const CACHE_SCOPE: &str = "public";
 
 const CATCH_UP: &str = r#"# Catch up on Teams
 
@@ -98,20 +95,13 @@ impl Skill {
         format!("skill://{}/SKILL.md", self.name)
     }
 
-    fn entry(&self) -> Value {
+    fn entry(&self) -> rmcp::model::Skill {
         let uri = self.uri();
-        json!({
-            "uri": uri,
-            "frontmatter": {
-                "name": self.name,
-                "description": self.description,
-            },
-            "resources": [{
-                "uri": uri,
-                "digest": self.digest,
-                "size": self.size,
-            }],
-        })
+        rmcp::model::Skill::new(
+            uri.clone(),
+            SkillFrontmatter::new(self.name, self.description),
+            SkillResources::Files(vec![SkillResource::new(uri, self.digest.clone(), self.size)]),
+        )
     }
 }
 
@@ -130,63 +120,34 @@ static SKILLS: LazyLock<Vec<Skill>> = LazyLock::new(|| {
     ]
 });
 
-#[derive(Deserialize)]
-struct GetParams {
-    uri: Option<String>,
-}
-
 fn skill_by_uri(uri: &str) -> Option<&'static Skill> {
     SKILLS.iter().find(|skill| skill.uri() == uri)
 }
 
-fn add_cache_hints(result: &mut Value) {
-    result["resultType"] = json!("complete");
-    result["ttlMs"] = json!(TTL_MS);
-    result["cacheScope"] = json!(CACHE_SCOPE);
-}
-
-pub fn list_result(include_cache_hints: bool) -> CustomResult {
-    let skills: Vec<Value> = SKILLS.iter().map(Skill::entry).collect();
-    let mut result = json!({ "skills": skills });
+pub fn list_result(include_cache_hints: bool) -> ListSkillsResult {
+    let mut result = ListSkillsResult::with_all_items(SKILLS.iter().map(Skill::entry).collect());
     if include_cache_hints {
-        add_cache_hints(&mut result);
+        result
+            .with_ttl_ms(TTL_MS)
+            .with_cache_scope(CacheScope::Public)
+    } else {
+        result.result_type = None;
+        result
     }
-    CustomResult::new(result)
 }
 
-pub fn get_result(uri: &str, include_cache_hints: bool) -> Result<CustomResult, ErrorData> {
+pub fn get_result(uri: &str, include_cache_hints: bool) -> Result<GetSkillResult, ErrorData> {
     let skill =
         skill_by_uri(uri).ok_or_else(|| ErrorData::invalid_params("unknown skill", None))?;
-    let mut result = json!({ "skill": skill.entry() });
+    let mut result = GetSkillResult::new(skill.entry());
     if include_cache_hints {
-        add_cache_hints(&mut result);
+        result = result
+            .with_ttl_ms(TTL_MS)
+            .with_cache_scope(CacheScope::Public);
+    } else {
+        result.result_type = None;
     }
-    Ok(CustomResult::new(result))
-}
-
-pub fn handle_custom(
-    request: &CustomRequest,
-    include_cache_hints: bool,
-) -> Result<CustomResult, ErrorData> {
-    match request.method.as_str() {
-        "skills/list" => Ok(list_result(include_cache_hints)),
-        "skills/get" => {
-            let params: GetParams = match request.params_as() {
-                Ok(Some(params)) => params,
-                _ => return Err(ErrorData::invalid_params("uri is required", None)),
-            };
-            let uri = params
-                .uri
-                .filter(|uri| !uri.is_empty())
-                .ok_or_else(|| ErrorData::invalid_params("uri is required", None))?;
-            get_result(&uri, include_cache_hints)
-        }
-        other => Err(ErrorData::new(
-            ErrorCode::METHOD_NOT_FOUND,
-            other.to_owned(),
-            None,
-        )),
-    }
+    Ok(result)
 }
 
 pub fn list_resources_result(include_cache_hints: bool) -> ListResourcesResult {
@@ -228,13 +189,11 @@ pub fn read_resource(
     Ok(result.into())
 }
 
-pub fn extension_capability() -> Map<String, Value> {
-    Map::new()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rmcp::model::ErrorCode;
+    use serde_json::to_value;
 
     fn frontmatter(skill: &Skill) -> (&str, &str) {
         let text = skill.content.as_str();
@@ -266,6 +225,8 @@ mod tests {
             assert_eq!(skill.digest, format!("sha256:{:x}", hasher.finalize()));
             assert_eq!(skill.size, skill.content.len() as u64);
             let entry = skill.entry();
+            entry.validate().unwrap();
+            let entry = to_value(entry).unwrap();
             assert_eq!(entry["uri"], skill.uri());
             assert_eq!(entry["resources"][0]["digest"], skill.digest);
             assert_eq!(entry["resources"][0]["size"], skill.size);
@@ -274,21 +235,21 @@ mod tests {
 
     #[test]
     fn list_and_get_follow_the_skill_extension_shape() {
-        let list = list_result(true).0;
+        let list = to_value(list_result(true)).unwrap();
         assert_eq!(list["resultType"], "complete");
         assert_eq!(list["ttlMs"], TTL_MS);
         assert_eq!(list["cacheScope"], "public");
         let skills = list["skills"].as_array().unwrap();
         assert_eq!(skills.len(), 2);
         let uri = skills[0]["uri"].as_str().unwrap();
-        let got = get_result(uri, true).unwrap().0;
+        let got = to_value(get_result(uri, true).unwrap()).unwrap();
         assert_eq!(got["resultType"], "complete");
         assert_eq!(got["skill"]["uri"], uri);
-        let legacy = list_result(false).0;
+        let legacy = to_value(list_result(false)).unwrap();
         assert!(legacy.get("resultType").is_none());
         assert!(legacy.get("ttlMs").is_none());
         assert!(legacy.get("cacheScope").is_none());
-        let legacy_got = get_result(uri, false).unwrap().0;
+        let legacy_got = to_value(get_result(uri, false).unwrap()).unwrap();
         assert!(legacy_got.get("resultType").is_none());
         assert!(legacy_got.get("ttlMs").is_none());
         assert!(legacy_got.get("cacheScope").is_none());
