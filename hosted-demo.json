@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "utc": "2026-12-21T16:11:35.7330828Z",
+  "sha256": "0706E60E22CE073C2D4D1AED8515194CDEC8D18E9FD8234BB0DC214D89EC8A95",
+  "signature": "NotSigned",
+  "status": "DEMO_PASS",
+  "deploymentApproved": false,
+  "authenticated": false,
+  "profiles": [
+    {
+      "mode": "--demo",
+      "snapshots": 12,
+      "tcp": 0,
+      "udp": 0,
+      "window": true,
+      "alive": true,
+      "blockedFiles": 0
+    },
+    {
+      "mode": "--demo-personal",
+      "snapshots": 12,
+      "tcp": 0,
+      "udp": 0,
+      "window": true,
+      "alive": true,
+      "blockedFiles": 0
+    }
+  ]
+}

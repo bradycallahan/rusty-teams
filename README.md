@@ -1,314 +1,91 @@
-<div align="center">
+# Rusty Teams Windows x64 lab
 
-<img src="crates/app/assets/icon/teams-fast-256.png" alt="Rusty Teams logo" width="112">
+Use an isolated builder and a disposable test VM with clean snapshots. This kit has separate build, offline demo and connected observation commands. It contains no Teams executable, installer or account data. Do not use a work identity or run the lab on a managed endpoint.
 
-# Rusty Teams
+**Source** [bradycallahan/rusty-teams at 958d8790](https://github.com/bradycallahan/rusty-teams/tree/958d8790d835de63ec4c96918875fd1ffaa5885a) on the Windows hardening branch. The launcher verifies the full commit and Git tree before running code from the checkout. It never follows a moving branch or downloads a published Teams executable.
 
-**A native Microsoft Teams client, written in Rust. Runs on Windows, Linux and macOS. This fork is for lab testing.**
+See [CI.md](CI.md) for evidence and limits. This kit includes the upstream changes through [4b62ce13](https://github.com/danieldaeschle/rusty-teams/commit/4b62ce13cb3340aa444d35e18567e9f2cd23fca1). This revision restricts external image paths in shared Mermaid diagrams, checks Office and mail link targets, and verifies that the Windows startup pipe belongs to the same account. Windows desktop MCP and agent startup remain disabled. The observer checks the opened-pictures folder after sign-out. Files saved outside the profile require separate review.
 
-[![Rust](https://img.shields.io/badge/Rust-2024-dea584?logo=rust&logoColor=white)](https://www.rust-lang.org/)
-[![GPUI](https://img.shields.io/badge/UI-GPUI-c4642d)](https://www.gpui.rs/)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-3b3b3b)](#platforms)
-[![License: MIT](https://img.shields.io/badge/license-MIT-2ea043)](LICENSE)
-[![Discord](https://img.shields.io/badge/chat-Discord-5865f2?logo=discord&logoColor=white)](https://discord.gg/SPQQp3DCH)
+## 1. Connected build VM
 
-[Install](#install) · [Features](#features) · [How it works](#how-it-works) · [Roadmap](ROADMAP.md) · [Discord](https://discord.gg/SPQQp3DCH)
+Use a clean x64 Windows build VM with a writable D drive. Install the WebView2 Runtime, Git for Windows, Python 3.11 or later on PATH as python, PowerShell 7.2 or later, Rustup, MSVC C++ desktop tools with a Windows SDK including fxc.exe, and CMake. Use an x64 Developer PowerShell environment. Keep the path short. A cold debug build needs substantial free disk and downloads Rust dependencies and native build inputs.
 
-<a href="https://youtu.be/TbThfI_MqEI"><img src="site/assets/img/promo-youtube.jpg" alt="Rusty Teams product tour on YouTube" width="800"></a>
-
-</div>
-
-> [!NOTE]
-> Unofficial, not affiliated with Microsoft. It uses the same web APIs as the Teams web app, which can change at any time.
-
-## Install
-
-This development branch has no approved Windows installer. Its GitHub workflows are limited to read-only checks. Publishing, maintenance bots and write-enabled workflows are excluded from this branch. Use synthetic data in an isolated lab. The original project's binaries do not include these changes.
-
-The Windows desktop app uses a separate `RustyTeamsLab` profile. It skips legacy migration, self-updates, desktop MCP and agent startup, app-native dumps and third-party calendar connections. Local support export remains available. Review it privately. Call reports require opt-in.
-
-**On Windows, the home and guest chat databases are always in memory.** Local database settings and queued messages disappear on exit. After identity sync, the Windows app saves draft text and pasted images separately using [per-user DPAPI](docs/decisions/0057-windows-drafts.md). These drafts can survive a restart until cleared, sent or removed during sign-out. Demo drafts stay in memory. The app still uses a web session. Browser profiles, image files, crash logs, downloads, OS paging and pre-existing files are outside this control. Never use a production identity for evaluation.
-
-Windows disables the WebView2 primary-account SSO option and leaves the MSAL key cookie lifetime alone. Existing browser cookies may still sign you in. Profile cleanup failures block startup until a retry succeeds. See [Windows lab behavior](docs/decisions/0056-windows-lab-profile.md).
-
-On a disposable, unjoined Windows VM, disconnect its network and run the following in non-elevated PowerShell 7.2+ from the checkout. Supply the SHA-256 recorded on your build machine. Use only a lab build from this branch. The report path must be new.
+Use a fresh `D:\RTKit` for this revision. Check the ZIP hash against the one supplied separately before extracting it. Run these commands in an x64 Developer PowerShell session on the builder. The outer shell can be Windows PowerShell 5.1 if `pwsh.exe` 7.2+ is on PATH. The guest steps still require PowerShell 7.2+. Skip the toolchain install if the pinned version is already installed.
 
 ```powershell
-$digest = Read-Host 'SHA-256 recorded at build time'
-./scripts/windows-lab/Test-Lab.ps1 -DisposableVM -Executable .\target\debug\teams.exe -ExpectedSHA256 $digest -Report "$PWD\demo.json"
-python .github/scripts/lab_evidence.py .\demo.json $digest
+rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal
+if ($LASTEXITCODE -ne 0) { throw 'Rust toolchain installation failed' }
+python -I D:\RTKit\lab.py build
+if ($LASTEXITCODE -ne 0) { throw 'Build failed. Do not transfer any output.' }
 ```
 
-The validator checks both profiles, all sample counts and the allowed JSON fields before printing the report. It cannot authenticate who created the report. Socket snapshots can miss short connections. A demo pass leaves deployment blocked and says nothing about signed-in traffic.
+The launcher checks the PowerShell version and sign-out script digest before fetching the repository. It creates a new directory under `D:\RTLab` on each attempt. It stages the repository's verified native inputs and GPUI patches, adjusts only the local GPUI entry in the fresh lockfile, builds the embedded ONNX DLL, runs locked tests, and links the debug client. It runs the script self-test without launching the desktop client. The builder follows the pinned workflow but uses Python for staging instead of Git Bash. Local builds can differ from the hosted executable.
 
-Linux and macOS retain disk storage by default. For session-only SQLite there, use `cargo build --locked -p app --features memory-cache` with the platform prerequisites installed. Leave external calendars disconnected in this mode.
+**After success**, keep the builder's printed launcher and executable SHA-256 values separately from the transfer. Keep `build.json` on the builder. It records the source, toolchain, executable hash and counts of passed, failed and ignored Rust tests. Copy only the newly generated `Guest` folder to the second VM using offline media. Use the guest command printed by the successful build. Stop on any error. Do not use output from a partial build.
 
-## Features
+## 2. Offline demo VM
 
-<details>
-<summary><b>Chats and channels</b></summary>
+Prepare PowerShell 7.2+, Python 3.11+ and the WebView2 runtime before disconnecting. Use an unjoined, disposable Windows VM with a local standard user, an interactive desktop and no saved Microsoft accounts. Disconnect all virtual NICs at the hypervisor and disable shared folders and clipboard synchronization. Copy the folder to local disk, then detach the transfer media.
 
-- Pin order, chat folders, hidden teams, Muted and Meeting chats sections
-- Channel posts as in Teams: one card per post, latest replies, inline reply, posts with a subject
-- Channel tabs, Shared tab, per-channel notifications
-- Read receipts, typing indicator, presence, own status and status message
-- Activity feed for messages, @mentions and reactions
-- Offline full-text search, `Ctrl+K` switcher
+Open non-elevated PowerShell 7 in the transferred Guest folder. Compare the launcher hash with the value kept separately on the builder.
 
-</details>
-
-<details>
-<summary><b>Messages and composer</b></summary>
-
-- Send, edit, delete, react, quote-reply, forward, save, pin, @mentions
-- Images, files, link previews, GIFs, stickers, Adaptive Cards
-- Rich text with Markdown shortcuts, emoji picker, `:thumbsup:`-style shortcodes
-- Scheduled send (`Ctrl+Shift+Enter`), draft recovery (see the Windows exception above)
-- Teams keyboard shortcuts, `Ctrl+.` lists them all
-
-</details>
-
-<details>
-<summary><b>Calls and meetings</b> <i>(still unstable)</i></summary>
-
-Expect dropped audio or video, failed joins and crashes. For an important call, keep Teams web or the official app at hand.
-
-- 1:1 and group calls, incoming call toast, missed calls in Activity
-- Join meetings from their chat: lobby, roster, speaking indicator
-- Video, screen sharing, background blur, live captions
-- Organizer controls: admit, mute, pin, spotlight, remove
-- Mini window while you read other chats
-
-</details>
-
-<details>
-<summary><b>Calendar</b></summary>
-
-- Outlook calendar, with optional Google Calendar integration on Linux and macOS
-
-</details>
-
-<details>
-<summary><b>Agents (MCP) on Linux and macOS</b></summary>
-
-- Local MCP server, off by default (Settings > MCP)
-- Agents read the chats you allow and propose replies or reactions. Check write permissions and review settings before enabling access.
-- One-click setup for Claude Code, Codex CLI, Copilot CLI, VS Code and Cursor
-- Hand a message to a coding-agent CLI from the message toolbar
-
-</details>
-
-<details>
-<summary><b>App</b></summary>
-
-- Externally managed updates on Windows, opt-in updates on Linux
-- Guest orgs: switch between your home and guest tenants, with unread counts
-- Single instance, tray icon
-
-</details>
-
-Settings > Devices lets you opt into pseudonymized call reports. The app retains the newest 30 in `call-reports`.
-
-## Platforms
-
-| | Windows | Linux | macOS |
-|---|---|---|---|
-| Supported | x64 and ARM64 | x86_64 on Wayland | macOS 14+ on Apple Silicon only (no Intel builds) |
-| Download | `.exe` | `.tar.gz`, AppImage, deb, rpm, Arch package, Flatpak | `.app` |
-| Sign-in | Embedded WebView2 | Your browser, headless | Your browser, headless |
-| Tray | Yes | StatusNotifierItem | Menu bar |
-| Updates | External package management only | Asks, when installed under `~/.local`. Flatpak does not check | Opens the release page |
-
-<details>
-<summary><b>Sign-in on Linux and macOS</b></summary>
-
-- Uses your default browser if it is Chromium- or Firefox-based, else the first one installed: Chrome, Chromium, Edge, Brave, Helium, Vivaldi, Firefox, Zen, LibreWolf, Floorp.
-- Settings > General > Teams session browser picks another one.
-- The browser runs headless with its own profile and only shows a window when Teams asks you to sign in.
-- `--endpoint` connects to a Chrome you started yourself.
-- On macOS, if clicking Chrome in the Dock opens no window after Rusty Teams starts, quit both apps and run `open --env TEAMS_CHROME_FIRST=1 -a "Rusty Teams"`. For that run, Rusty Teams starts Google Chrome hidden before its own headless Chrome if Chrome is closed. This can restore personal tabs. The two profiles stay separate.
-- On macOS, the Firefox Dock icon can activate the headless Teams session without opening a window. Run `open -n -a Firefox` to open your regular Firefox window, or pick a different Teams session browser under Settings > General.
-
-</details>
-
-<details>
-<summary><b>Linux details</b></summary>
-
-- **X11:** best-effort fallback only, not a supported Linux session. Before working on an X11-only fix, check the [X11 contribution policy](CONTRIBUTING.md#linux-x11).
-- **Install:** on first start the app offers to install itself to `~/.local/share/rusty-teams/teams` and add a menu entry. Settings > General can install, replace or remove it. A deb, rpm, Flatpak, Nix or AppImage install brings its own menu entry, so the app neither offers nor shows the install there; a copy installed before can still be removed.
-- **Tray:** any StatusNotifierItem host, also from the Flatpak: KDE Plasma natively, GNOME with the AppIndicator extension, a Quickshell bar on Hyprland.
-- **Window id:** `rusty-teams`, for window manager rules.
-- **Screen sharing on Wayland:** uses the desktop ScreenCast portal (KDE, GNOME, Hyprland).
-- **Runtime:** calls need glib.
-
-</details>
-
-<details>
-<summary><b>Google Calendar on Linux and macOS</b></summary>
-
-1. Settings > Calendar accounts > Connect Google.
-2. Finish sign-in in the browser. Stop if Google cannot verify the app.
-3. Pick the home calendar and optional extra calendars to write new meetings to.
-
-Release builds include an OAuth client. To use your own, paste its client ID and secret on the same page. Local builds without a built-in client read `TEAMS_GOOGLE_CLIENT_ID` and `TEAMS_GOOGLE_CLIENT_SECRET`.
-
-</details>
-
-## How it works
-
-Rusty Teams signs you in through a hidden Teams web page and borrows that page's tokens for its API calls.
-
-It never sees your password: the Microsoft session stays in the sign-in browser profile, and Google Calendar refresh tokens go to the OS keyring. The app starts from a local cache, then syncs live over the Teams realtime socket.
-
-```text
-┌─ Rusty Teams (Rust) ─────────────────────────────────────────────┐
-│                                                                  │
-│  app        window: sidebar, conversation, composer, calls       │
-│  app-state  session that the window reads and writes             │
-│  core       sync engine and the draft model                      │
-│  store      SQLite cache and search                              │
-│  calling    signaling and libwebrtc                              │
-│  graph      Microsoft Graph                                      │
-│  chatsvc    realtime, pins, folders, receipts                    │
-│  session    requests inside the Teams page                       │
-│  mcp        local MCP server                                     │
-│                                                                  │
-└─────────────────────────────────┬────────────────────────────────┘
-                                  │
-                                  │  DevTools protocol (CDP)
-                                  ▼
-┌─ Hidden browser page on teams.cloud.microsoft, own profile ──────┐
-│                                                                  │
-│  Windows        embedded WebView2 (crate webview)                │
-│  Linux, macOS   your browser, headless, over a pipe (browser)    │
-│                                                                  │
-└─────────────────────────────────┬────────────────────────────────┘
-                                  │
-                                  │  HTTPS, sent from Rust with the page's MSAL tokens
-                                  ▼
-┌───────┐  ┌────────────────────┐  ┌──────────┐  ┌────────────────┐
-│ Graph │  │ Chat service (ic3) │  │ Presence │  │ Trouter socket │
-└───────┘  └────────────────────┘  └──────────┘  └────────────────┘
+```powershell
+(Get-FileHash -Algorithm SHA256 -LiteralPath .\lab.py).Hash
 ```
 
-<details>
-<summary><b>Sign-in and tokens</b></summary>
+If it matches, run the exact `python -I .\lab.py demo <SHA256>` command printed by the builder. Use the hash of **that build**. Do not launch teams.exe directly.
 
-1. A hidden browser page loads Teams web with its own profile. Windows uses a separate WebView2 profile. On Linux an identity broker may provide SSO. Verify Conditional Access in a test tenant.
-2. If Teams asks for a login, the login window shows itself. Afterwards the page stays parked in the background.
-3. A small script (`crates/session/assets/fetch.js`) picks the matching token from the page's MSAL cache and refreshes it when needed.
-4. Rust sends requests with access tokens. The sign-in browser can retain session data on disk. The 90-day cache-key cookie extension is disabled on Windows. `TEAMS_PAGE_FETCH=1` sends everything through the page instead.
-5. The Trouter socket is opened from Rust too, so the page can stay parked during a call.
+The launcher checks the transferred file set and digests, invokes the VM preflight, then runs work and personal demos in separate random profiles. Each run samples 12 times, checks for a window and a running process, and inspects selected profile files after stopping the demo. The PowerShell script rejects an unexpected signature state, active adapter, elevated session, joined machine or unrecognized VM model. Never bypass a failed preflight.
 
-On Linux and macOS, Google Calendar refresh tokens use the OS keyring, keyed by account id; access tokens stay in memory. Existing plaintext Google tokens are removed from calendar metadata only after their keyring write succeeds. If the keyring is unavailable, the existing tokens remain in the private database and migration retries after restart. Inactive organizations keep their legacy plaintext tokens until that organization's calendar accounts are loaded. Connecting a Google account requires an available keyring.
+## 3. Interpret the offline result
 
-</details>
+After the combined demo report validates, a third synthetic profile tests sign-out. Leave the startup windows alone and do not enter credentials. The first launch must stop on a locked WebView2 fixture. A second launch must remove the synthetic account data after the lock is released and preserve an unrelated file. The test closes both processes. It begins with a sign-out marker, so the real account menu and server revocation still need testing.
 
-<details>
-<summary><b>Data flow</b></summary>
+Only a successful command ending with `Validated synthetic report` counts. Keep both the demo JSON and its matching `.signout.json` receipt beside the Guest folder, plus the builder's receipt. A demo JSON on its own can remain after a failed sign-out check. The report should show two distinct modes, 12 observations each, zero TCP, UDP and blocked files, and false for authentication and deployment approval. Revert the guest to its clean snapshot. Retest from a clean folder if necessary. No reports are uploaded automatically.
 
-| Step | What happens |
+A missing window or unavailable socket inventory fails the run. A socket sample can miss a short-lived connection. The file checks cover selected logs, dumps and databases under the named product roots. They cannot establish complete disk cleanup. The JSON validator checks structure and values. It cannot establish authorship. Matching a hash does not establish who published a binary.
+
+## 4. Optional connected VM test
+
+Start from a fresh snapshot with WebView2, Python 3.11+ and PowerShell 7.2+. Use a standard local Windows account in an unjoined test VM, with networking enabled and no saved identities or shared folders. Use a new copy of the builder's Guest folder. Compare the launcher SHA-256 again. Run the exact observe command printed by the builder from that folder.
+
+```powershell
+$sha = Read-Host 'Enter the executable SHA-256 from the builder'
+python -I .\lab.py observe $sha
+```
+
+The online test starts the unsigned app with a new named profile. It requires a disposable, authorized test identity. Never enter a password or MFA code into the console. Stop if the sign-in prompt is unexpected or a real account appears. Do not use a production student or staff account for this test.
+
+| Stage | What to do in the app |
 |---|---|
-| Start | The Windows desktop starts with a fresh SQLite database |
-| Sync | `core` fetches chats and channels from Graph with delta queries, pins and folders from the chat service |
-| Live | `chatsvc` keeps the Trouter socket open. An event only says "something changed", the content is then fetched fresh |
-| Write | Sends, edits and reactions go out through Graph or the chat service, then the cache updates |
-| Search | Local FTS5 index over cached messages |
+| Cold start | Wait at the email prompt without entering an identity. |
+| Sign-in | Use the test identity. Check the expected identity and sync. Review MFA and policy results separately in the test tenant. |
+| Chat | Use a test-only conversation. Paste a synthetic image into an unsent draft. |
+| Meeting | Use only test participants. Check audio, camera and sharing a window containing synthetic data. Leave the meeting. |
+| Sign-out | Use the account menu to sign out. Wait for a restart and the email prompt to reappear. Leave it at the prompt. |
 
-</details>
+After each step, focus the console and press **C** to confirm. Wait for at least two samples per stage. Press **S** to skip chat or meeting, or **Q** to stop observation. A stage times out after 15 minutes. Stopping the observer leaves the client open. Sign out if still signed in, quit the client from the tray, revoke the test session and revert the VM after reviewing results.
 
-<details>
-<summary><b>Crates</b></summary>
+### Evidence and limitations
 
-| Crate | Job |
+The observer saves `summary.json` in a new folder next to Guest. It counts TCP observations for the client and its children, peak UDP bindings and selected profile categories. Counts represent sightings across snapshots. They cannot determine the number of distinct connections or prove what was transmitted. A TCP connection on port 443 does not identify its owner or validate encryption. The sampler can miss short-lived connections and detached processes. The file check reads directory names at the root of the named account data folder. It does not examine file contents, exports, OS artifacts or every storage location.
+
+For a separate, local-only list of observed remote TCP IPs and ports by stage and role, add `--local-peers` to the observe command. Keep `PRIVATE-peers.json` in the guest and review it there. It may contain sensitive network details. No traffic is decrypted. No results are sent automatically.
+
+| Result | Interpretation |
 |---|---|
-| `app` | GPUI desktop app, binary `teams` |
-| `app-state` | Session the window reads and writes: chats, rows, call actions |
-| `app-call-model` | Call window state: tiles, roster, stage, captions |
-| `app-ui-kit` | Shared widgets: message text, layout, settings controls |
-| `app-base` | Theme, formatting, diagnostics, images, updater |
-| `agents` | Local coding-agent CLIs: profiles, actions, running a prompt |
-| `core` | Sync engine, draft model, people ranking, cards |
-| `store` | SQLite cache, migrations, search, image file cache |
-| `calling` | Native calls: Teams signaling, SDP translation, libwebrtc audio and video |
-| `mcp` | Local MCP server |
-| `graph` | Typed Microsoft Graph client with batching and paging |
-| `chatsvc` | Teams chat service: Trouter realtime, pins, folders, receipts |
-| `session` | `Transport` trait, CDP session, in-page fetch |
-| `webview` | Hidden WebView2 host (Windows only) |
-| `browser` | Chrome lifecycle and watchdog for the CDP transport |
-| `cli` | `teams-probe`, a read-only end-to-end check |
+| INCOMPLETE | At least one stage, sample count or operator confirmation was missing. Review the individual rows for other findings. |
+| PROFILE_NOT_OBSERVED | The expected browser profile was absent at sign-in. Check the VM and profile selection. |
+| RESIDUE_REVIEW | A monitored category remained after sign-out or a database, log or report appeared during testing. Review locally. |
+| MANUAL_REVIEW_REQUIRED | The guided observations finished. Verify identity, traffic and behavior independently. |
 
-</details>
+The report always leaves authentication verification and deployment approval false. User confirmations cannot verify a tenant decision. Use the pilot checklist for scenarios requiring separate sessions, especially denial, restart recovery, revocation and isolation across accounts.
 
-## Build from source
+## Separate review before any pilot
 
-```bash
-cargo run --release -p app
-```
+Use the checklist only in an approved nonproduction tenant. Only the observe command starts an interactive, connected test. Never send tokens, real chat data, packet captures, raw logs, screenshots of identities or support bundles as evidence.
 
-`cargo run -p app -- --demo` starts with demo data and no account.
-
-<details>
-<summary><b>Build dependencies and scripts</b></summary>
-
-Linux needs clang 21+ (from [apt.llvm.org](https://apt.llvm.org) if your distro ships an older one), mold and these libraries:
-
-```bash
-sudo apt install clang mold sccache pkg-config libclang-dev libglib2.0-dev libfontconfig-dev \
-  libasound2-dev libpulse-dev libva-dev libxkbcommon-dev libxkbcommon-x11-dev libx11-dev \
-  libxcb1-dev libxext-dev libxfixes-dev libxdamage-dev libxrandr-dev libxcomposite-dev \
-  libwayland-dev libpipewire-0.3-dev
-```
-
-Building a macOS `.app` requires the Xcode Command Line Tools and [rustup](https://rustup.rs/). The build script uses `rustup` to add the Rust target for the selected Mac architecture.
-
-| Task | Command |
-|---|---|
-| Tests | `cargo test` |
-| Windows cross-build from WSL or Linux, outside the verified CI staging path | `scripts/build-windows.sh crates/app teams` |
-| macOS `.app` for Apple Silicon | `scripts/build-macos.sh crates/app teams` |
-| macOS `.app` for Intel Macs (unsupported source build) | `MACOS_TARGET=x86_64-apple-darwin scripts/build-macos.sh crates/app teams` |
-| Linux packages in `dist/release` (deb and rpm need [nfpm](https://nfpm.goreleaser.com)) | `packaging/linux/package.sh` |
-| Against Chrome on a debug port | `cargo run -p app -- --endpoint http://127.0.0.1:9222` |
-| Sign-in Chrome with its debug port, for `scripts/*.mjs` (any program on the computer can then drive the session) | `TEAMS_DEBUG_PORT=1 cargo run -p app` |
-
-</details>
-
-## Contributors
-
-Want to help? Start with [CONTRIBUTING.md](CONTRIBUTING.md). [AGENTS.md](AGENTS.md) maps each area to its files.
-
-### Maintainers
-
-<a href="https://github.com/danieldaeschle">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="site/assets/img/maintainers-danieldaeschle-dark.svg">
-    <img src="site/assets/img/maintainers-danieldaeschle-light.svg" width="200" alt="Daniel Däschle, creator and maintainer">
-  </picture>
-</a><a href="https://github.com/d0dg3r">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="site/assets/img/maintainers-d0dg3r-dark.svg">
-    <img src="site/assets/img/maintainers-d0dg3r-light.svg" width="200" alt="Joe Mild, maintainer">
-  </picture>
-</a>
-
-### Everyone who contributed
-
-<a href="https://github.com/danieldaeschle/rusty-teams/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=danieldaeschle/rusty-teams" alt="Contributors to Rusty Teams">
-</a>
-
-## License
-
-[MIT](LICENSE)
-
-## Star History
-
-<a href="https://www.star-history.com/?repos=danieldaeschle%2Frusty-teams&type=date&legend=bottom-right">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=danieldaeschle/rusty-teams&type=date&theme=dark&legend=bottom-right" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=danieldaeschle/rusty-teams&type=date&legend=bottom-right" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=danieldaeschle/rusty-teams&type=date&legend=bottom-right" />
- </picture>
-</a>
+- [Windows lab behavior](https://github.com/bradycallahan/rusty-teams/blob/958d8790d835de63ec4c96918875fd1ffaa5885a/docs/decisions/0056-windows-lab-profile.md)
+- [Windows draft retention](https://github.com/bradycallahan/rusty-teams/blob/958d8790d835de63ec4c96918875fd1ffaa5885a/docs/decisions/0057-windows-drafts.md)
+- [Microsoft Entra Conditional Access sign-in review](https://learn.microsoft.com/en-us/entra/identity/conditional-access/troubleshoot-conditional-access)
+- [Microsoft Authenticode overview](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/authenticode)
